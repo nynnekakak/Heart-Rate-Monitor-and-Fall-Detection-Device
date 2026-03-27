@@ -1,101 +1,54 @@
-"""
-app.py – IoT Health Monitor MQTT backend.
-
-Subscribes to "health/data", classifies the reading via model.py,
-then publishes the result to "health/result".
-
-Usage:
-    python app.py
-"""
-
-from __future__ import annotations
-
-import json
-import logging
-import time
-
 import paho.mqtt.client as mqtt
+import ssl
+import certifi
+# ====== THÔNG TIN BROKER ======
+BROKER = "11060dbd13b54fc988ae8f9bfc43c089.s1.eu.hivemq.cloud"
+PORT = 8883
+USERNAME = "heart-rate"
+PASSWORD = "aB123456"
 
-from model import classify
-
-# ─── Logging ─────────────────────────────────────────────────────────────────
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-    datefmt="%Y-%m-%d %H:%M:%S",
-)
-logger = logging.getLogger(__name__)
-
-# ─── MQTT configuration ──────────────────────────────────────────────────────
-BROKER          = "broker.hivemq.com"
-PORT            = 1883
-CLIENT_ID       = "health-monitor-backend"
-TOPIC_DATA      = "health/data"
-TOPIC_RESULT    = "health/result"
-KEEPALIVE       = 60        # seconds
-RECONNECT_DELAY = 5         # seconds between reconnect attempts
-
-
-# ─── Callbacks ───────────────────────────────────────────────────────────────
-
-def on_connect(client: mqtt.Client, userdata, flags, rc: int) -> None:
-    """Called when the broker acknowledges the connection."""
+# ====== CALLBACK ======
+def on_connect(client, userdata, flags, rc):
     if rc == 0:
-        logger.info("Connected to MQTT broker %s:%s", BROKER, PORT)
-        client.subscribe(TOPIC_DATA)
-        logger.info("Subscribed to topic: %s", TOPIC_DATA)
+        print("✅ Connected to HiveMQ Cloud")
+
+        # subscribe dữ liệu từ ESP32
+        client.subscribe("test")
+
+        # 👉 GỬI THÔNG BÁO TEST
+        client.publish("health/server/status", "Hello - Ket noi thanh cong!")
+        print("📤 Sent: Hello - Ket noi thanh cong!")
+
     else:
-        logger.error("Connection refused – return code %d", rc)
+        print("❌ Failed to connect, code:", rc)
 
+def on_message(client, userdata, msg):
+    print("\n📩 Topic:", msg.topic)
+    data = msg.payload.decode()
+    print("📊 Data:", data)
 
-def on_disconnect(client: mqtt.Client, userdata, rc: int) -> None:
-    """Called when the client disconnects from the broker."""
-    if rc != 0:
-        logger.warning("Unexpected disconnect (rc=%d). Will attempt reconnect.", rc)
+    # tách user/device từ topic
+    parts = msg.topic.split("/")
+    if len(parts) >= 3:
+        user_id = parts[1]
+        device_id = parts[2]
 
+        print("👤 User:", user_id)
+        print("📟 Device:", device_id)
 
-def on_message(client: mqtt.Client, userdata, msg: mqtt.MQTTMessage) -> None:
-    """Called when a message is received on a subscribed topic."""
-    try:
-        payload = json.loads(msg.payload.decode("utf-8"))
-        logger.info("Received data: %s", payload)
+        # ví dụ gửi cảnh báo
+        client.publish(f"health/{user_id}/{device_id}/alert", "OK")
 
-        bpm  = float(payload["bpm"])
-        temp = float(payload["temp"])
+# ====== CLIENT ======
+client = mqtt.Client()
 
-        status = classify(bpm=bpm, temp=temp)
+client.username_pw_set(USERNAME, PASSWORD)
+client.tls_set(certifi.where(), tls_version=ssl.PROTOCOL_TLS)
 
-        result = json.dumps({
-            "status": status,
-            "bpm":    bpm,
-            "temp":   temp,
-        })
+client.on_connect = on_connect
+client.on_message = on_message
 
-        client.publish(TOPIC_RESULT, result)
-        logger.info("Published result → %s : %s", TOPIC_RESULT, result)
+# ====== KẾT NỐI ======
+client.connect(BROKER, PORT)
 
-    except (KeyError, ValueError, json.JSONDecodeError) as exc:
-        logger.error("Failed to process message: %s | error: %s", msg.payload, exc)
-
-
-# ─── Main ────────────────────────────────────────────────────────────────────
-
-def main() -> None:
-    client = mqtt.Client(client_id=CLIENT_ID, clean_session=True)
-    client.on_connect    = on_connect
-    client.on_disconnect = on_disconnect
-    client.on_message    = on_message
-
-    logger.info("Connecting to %s:%s …", BROKER, PORT)
-
-    while True:
-        try:
-            client.connect(BROKER, PORT, keepalive=KEEPALIVE)
-            client.loop_forever()
-        except OSError as exc:
-            logger.error("Connection error: %s. Retrying in %d s …", exc, RECONNECT_DELAY)
-            time.sleep(RECONNECT_DELAY)
-
-
-if __name__ == "__main__":
-    main()
+client.loop_forever()

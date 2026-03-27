@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'health_provider.dart';
+import 'mqtt_service.dart';
 
-void main() {
-  runApp(
-    ChangeNotifierProvider(
-      create: (_) => HealthProvider()..init(),
-      child: const MyApp(),
-    ),
-  );
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  final mqttService = MqttService();
+  await mqttService.connect();
+
+  runApp(const MyApp());
 }
 
 class MyApp extends StatelessWidget {
