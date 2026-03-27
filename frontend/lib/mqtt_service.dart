@@ -10,17 +10,25 @@ class MqttService {
 
   late MqttServerClient client;
 
+  void Function(String topic, String message)? onMessage;
+
   Future<void> connect() async {
     client = MqttServerClient(broker, '');
 
     client.port = port;
     client.secure = true;
+    client.keepAlivePeriod = 20;
 
     // message khi connect thành công
     client.onConnected = () {
       print("✅ Connected");
+      subscribe("test");
 
       publish("test", "Frontend connected");
+    };
+
+    client.onDisconnected = () {
+      print("⚠️ Disconnected");
     };
 
     final connMess = MqttConnectMessage()
@@ -32,10 +40,32 @@ class MqttService {
 
     try {
       await client.connect();
+
+      if (client.connectionStatus?.state == MqttConnectionState.connected) {
+        client.updates
+            ?.listen((List<MqttReceivedMessage<MqttMessage?>> messages) {
+          for (final received in messages) {
+            final payload = received.payload as MqttPublishMessage;
+            final message = MqttPublishPayload.bytesToStringAsString(
+              payload.payload.message,
+            );
+            print("📩 ${received.topic}: $message");
+            onMessage?.call(received.topic, message);
+          }
+        });
+      } else {
+        print("❌ Connect failed: ${client.connectionStatus}");
+        client.disconnect();
+      }
     } catch (e) {
       print("❌ Error: $e");
       client.disconnect();
     }
+  }
+
+  void subscribe(String topic) {
+    client.subscribe(topic, MqttQos.atMostOnce);
+    print("📡 Subscribed: $topic");
   }
 
   void publish(String topic, String msg) {
