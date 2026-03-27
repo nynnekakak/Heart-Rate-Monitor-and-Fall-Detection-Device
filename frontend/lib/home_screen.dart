@@ -68,9 +68,9 @@ class HomeScreen extends StatelessWidget {
               ),
 
               const SizedBox(height: 48),
-              Text(
+              const Text(
                 'Live data via MQTT · broker.hivemq.com',
-                style: TextStyle(
+                style: const TextStyle(
                   color: Colors.white38,
                   fontSize: 12,
                 ),
