@@ -6,12 +6,13 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:mqtt_client/mqtt_client.dart';
 import 'package:mqtt_client/mqtt_server_client.dart';
 
 class MqttService {
-  static const String _broker   = 'broker.hivemq.com';
-  static const int    _port     = 1883;
+  static const String _broker = 'broker.hivemq.com';
+  static const int _port = 1883;
   static const String _clientId = 'flutter-health-monitor';
   static const String topicResult = 'health/result';
 
@@ -25,13 +26,12 @@ class MqttService {
   Future<void> connect() async {
     _client = MqttServerClient.withPort(_broker, _clientId, _port);
     _client.keepAlivePeriod = 60;
-    _client.autoReconnect   = true;
+    _client.autoReconnect = true;
     _client.logging(on: false);
 
-    _client.onConnected    = _onConnected;
+    _client.onConnected = _onConnected;
     _client.onDisconnected = _onDisconnected;
-    _client.onAutoReconnect = () =>
-        print('[MQTT] Auto-reconnecting …');
+    _client.onAutoReconnect = () => debugPrint('[MQTT] Auto-reconnecting ...');
 
     final connMessage = MqttConnectMessage()
         .withClientIdentifier(_clientId)
@@ -42,7 +42,7 @@ class MqttService {
     try {
       await _client.connect();
     } on Exception catch (e) {
-      print('[MQTT] Connection exception: $e');
+      debugPrint('[MQTT] Connection exception: $e');
       _client.disconnect();
       return;
     }
@@ -51,30 +51,29 @@ class MqttService {
       _client.subscribe(topicResult, MqttQos.atMostOnce);
       _client.updates?.listen(_onMessage);
     } else {
-      print('[MQTT] Connect failed – '
+      debugPrint('[MQTT] Connect failed - '
           'status: ${_client.connectionStatus?.state}');
     }
   }
 
   void _onConnected() {
-    print('[MQTT] Connected to $_broker');
+    debugPrint('[MQTT] Connected to $_broker');
   }
 
   void _onDisconnected() {
-    print('[MQTT] Disconnected from $_broker');
+    debugPrint('[MQTT] Disconnected from $_broker');
   }
 
-  void _onMessage(
-      List<MqttReceivedMessage<MqttMessage?>> messages) {
+  void _onMessage(List<MqttReceivedMessage<MqttMessage?>> messages) {
     for (final msg in messages) {
       final pubMsg = msg.payload as MqttPublishMessage;
-      final raw = MqttPublishPayload.bytesToStringAsString(
-          pubMsg.payload.message);
+      final raw =
+          MqttPublishPayload.bytesToStringAsString(pubMsg.payload.message);
       try {
         final data = jsonDecode(raw) as Map<String, dynamic>;
         _controller.add(data);
       } catch (e) {
-        print('[MQTT] Failed to parse message: $raw');
+        debugPrint('[MQTT] Failed to parse message: $raw');
       }
     }
   }

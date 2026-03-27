@@ -9,15 +9,15 @@ enum HealthStatus { normal, fever, highHeartRate, unknown }
 class HealthProvider extends ChangeNotifier {
   final MqttService _mqttService = MqttService();
 
-  HealthStatus _status  = HealthStatus.unknown;
-  double       _bpm     = 0;
-  double       _temp    = 0;
-  String       _rawStatus = '–';
+  HealthStatus _status = HealthStatus.unknown;
+  double _bpm = 0;
+  double _temp = 0;
+  String _rawStatus = '–';
 
-  HealthStatus get status    => _status;
-  double       get bpm       => _bpm;
-  double       get temp      => _temp;
-  String       get rawStatus => _rawStatus;
+  HealthStatus get status => _status;
+  double get bpm => _bpm;
+  double get temp => _temp;
+  String get rawStatus => _rawStatus;
 
   Future<void> init() async {
     await _mqttService.connect();
@@ -26,8 +26,8 @@ class HealthProvider extends ChangeNotifier {
 
   void _handleMessage(Map<String, dynamic> data) {
     _rawStatus = (data['status'] as String?) ?? 'UNKNOWN';
-    _bpm       = (data['bpm']  as num?)?.toDouble() ?? 0;
-    _temp      = (data['temp'] as num?)?.toDouble() ?? 0;
+    _bpm = (data['bpm'] as num?)?.toDouble() ?? 0;
+    _temp = (data['temp'] as num?)?.toDouble() ?? 0;
 
     switch (_rawStatus) {
       case 'FEVER':
