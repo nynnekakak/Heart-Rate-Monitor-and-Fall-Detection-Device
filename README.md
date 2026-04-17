@@ -1,84 +1,64 @@
-# 🚑 IoT Health Monitoring System
+# IoT Health Monitoring System
 
-A real-time IoT system that collects health data from ESP32 sensors, processes it using a Python AI backend, and visualizes results on a Flutter mobile app.
+A real-time IoT system that collects health data from ESP32 sensors, processes it in a Python backend, and visualizes results in a Flutter app.
 
----
+## Architecture
 
-## 🧠 Architecture
+ESP32 -> MQTT -> Python Backend (AI/Rule Logic) -> Flutter App
 
-ESP32 → MQTT → Python Backend (AI) → Flutter App
+## Tech Stack
 
----
+- Embedded: ESP32 (Arduino)
+- Communication: MQTT
+- Backend: Python 3.11
+- Frontend: Flutter
+- CI: GitHub Actions
 
-## ⚙️ Tech Stack
+## Branch Model
 
-* Embedded: ESP32 (Arduino)
-* Communication: MQTT
-* Backend: Python (paho-mqtt, ML)
-* Frontend: Flutter
-* Broker: HiveMQ
+- `main`: integration/release branch (contains both backend and frontend)
+- `backend`: backend-only development branch
+- `frontend`: frontend-only development branch
 
----
+Recommended workflow:
 
-## 🚀 Features
+1. Develop features in `backend` or `frontend`.
+2. Open PR to `main` when ready.
+3. Resolve conflicts (if any), make sure CI passes, then merge.
 
-* Real-time sensor data streaming
-* Heart rate & temperature monitoring
-* AI-based anomaly detection
-* Cross-platform mobile app (Android/iOS)
-* MQTT-based lightweight communication
+## Repository Structure (main)
 
----
+- `backend/`: backend service and model logic
+- `frontend/`: Flutter application
+- `.github/workflows/backend-ci.yml`: backend CI
+- `.github/workflows/flutter-ci.yml`: frontend CI
 
-## 📦 Project Structure
+## Local Setup
 
-* `esp32/` → Embedded code
-* `backend/` → AI + MQTT processing
-* `frontend/` → Flutter mobile app
-
----
-
-## 🛠 Setup Instructions
-
-### 1. Backend
+### Backend
 
 ```bash
 cd backend
 pip install -r requirements.txt
+python -c "from model import classify; assert classify(70, 36.5) == 'NORMAL'; print('model.py OK')"
 python app.py
 ```
 
-### 2. Flutter
+### Frontend
 
 ```bash
 cd frontend
 flutter pub get
+flutter analyze --no-pub
 flutter run
 ```
 
-### 3. ESP32
+## CI Workflows
 
-* Open `esp32/main.ino` in Arduino IDE
-* Upload to board
+- Backend CI triggers on changes under `backend/**` and `.github/workflows/backend-ci.yml`.
+- Flutter CI triggers on changes under `frontend/**` and `.github/workflows/flutter-ci.yml`.
 
----
+## Notes
 
-## 📡 MQTT Topics
-
-* Publish: `health/data`
-* Subscribe: `health/result`
-
----
-
-## 🎯 Future Improvements
-
-* Add database (MongoDB)
-* Push notifications
-* Advanced ML model
-* Dashboard analytics
-
----
-
-## 👨‍💻 Author
-
-Your Name
+- Keep API contract changes documented in PR descriptions.
+- If backend payload changes, update frontend parsing in the same integration cycle.
