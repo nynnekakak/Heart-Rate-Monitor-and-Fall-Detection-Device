@@ -1,2 +1,0 @@
-# Backend dependencies
-paho-mqtt==1.6.1
