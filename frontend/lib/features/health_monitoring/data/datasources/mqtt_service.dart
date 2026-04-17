@@ -2,11 +2,11 @@ import 'package:mqtt_client/mqtt_client.dart';
 import 'package:mqtt_client/mqtt_server_client.dart';
 
 class MqttService {
-  final String broker = "11060dbd13b54fc988ae8f9bfc43c089.s1.eu.hivemq.cloud";
+  final String broker = '11060dbd13b54fc988ae8f9bfc43c089.s1.eu.hivemq.cloud';
   final int port = 8883;
 
-  final String username = "heart-rate";
-  final String password = "aB123456";
+  final String username = 'heart-rate';
+  final String password = 'aB123456';
 
   late MqttServerClient client;
 
@@ -19,20 +19,18 @@ class MqttService {
     client.secure = true;
     client.keepAlivePeriod = 20;
 
-    // message khi connect thành công
     client.onConnected = () {
-      print("✅ Connected");
-      subscribe("test");
-
-      publish("test", "Frontend connected");
+      print('✅ Connected');
+      subscribe('test');
+      publish('test', 'Frontend connected');
     };
 
     client.onDisconnected = () {
-      print("⚠️ Disconnected");
+      print('⚠️ Disconnected');
     };
 
     final connMess = MqttConnectMessage()
-        .withClientIdentifier("flutter_client")
+        .withClientIdentifier('flutter_client')
         .authenticateAs(username, password)
         .startClean();
 
@@ -49,23 +47,23 @@ class MqttService {
             final message = MqttPublishPayload.bytesToStringAsString(
               payload.payload.message,
             );
-            print("📩 ${received.topic}: $message");
+            print('📩 ${received.topic}: $message');
             onMessage?.call(received.topic, message);
           }
         });
       } else {
-        print("❌ Connect failed: ${client.connectionStatus}");
+        print('❌ Connect failed: ${client.connectionStatus}');
         client.disconnect();
       }
-    } catch (e) {
-      print("❌ Error: $e");
+    } catch (error) {
+      print('❌ Error: $error');
       client.disconnect();
     }
   }
 
   void subscribe(String topic) {
     client.subscribe(topic, MqttQos.atMostOnce);
-    print("📡 Subscribed: $topic");
+    print('📡 Subscribed: $topic');
   }
 
   void publish(String topic, String msg) {
