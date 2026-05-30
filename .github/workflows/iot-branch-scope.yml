@@ -1,0 +1,63 @@
+name: IoT Branch Scope
+
+on:
+  push:
+    branches:
+      - iot
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  only-health-folder:
+    name: Only health folder changes
+    if: ${{ (github.event_name == 'push' && github.event.forced == false) || (github.event_name == 'pull_request' && github.head_ref == 'iot') }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify changed files
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            base="${{ github.event.pull_request.base.sha }}"
+            head="${{ github.event.pull_request.head.sha }}"
+          elif [[ "${{ github.event.before }}" =~ ^0+$ ]]; then
+            git fetch origin main --depth=1
+            base="origin/main"
+            head="${{ github.sha }}"
+          else
+            base="${{ github.event.before }}"
+            head="${{ github.sha }}"
+          fi
+
+          mapfile -t changed_files < <(git diff --name-only "$base" "$head")
+
+          if (( ${#changed_files[@]} == 0 )); then
+            echo "No changed files to validate."
+            exit 0
+          fi
+
+          disallowed_files=()
+          for file in "${changed_files[@]}"; do
+            if [[ "$file" != health/* ]]; then
+              disallowed_files+=("$file")
+            fi
+          done
+
+          if (( ${#disallowed_files[@]} > 0 )); then
+            echo "::error::The iot branch may only change files under health/."
+            printf 'Disallowed file: %s\n' "${disallowed_files[@]}"
+            exit 1
+          fi
+
+          printf 'Allowed firmware file: %s\n' "${changed_files[@]}"

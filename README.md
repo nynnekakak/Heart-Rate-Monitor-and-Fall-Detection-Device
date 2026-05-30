@@ -28,7 +28,9 @@ Recommended workflow:
 
 - `health/`: ESP32 firmware and sensor/MQTT logic
 - `frontend/`: Flutter application
+- `IOT_WORKFLOW.md`: firmware branch workflow and branch-scope pipeline notes
 - `FRONTEND_WORKFLOW.md`: frontend branch workflow notes
+- `.github/workflows/iot-branch-scope.yml`: validates that `iot` branch changes stay under `health/`
 
 ## Local Setup
 
