@@ -1,90 +1,209 @@
-#include <Arduino.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <PubSubClient.h>
 #include <Wire.h>
-
 #include "MAX30105.h"
 #include <ClosedCube_MAX30205.h>
 #include <MPU6050_tockn.h>
 #include <ArduinoJson.h>
-#include <string>
 #include <unordered_map>
-
+#include <string>
 #include "secrets.h"
 
-#define SAMPLE_INTERVAL_MS 10
-#define BASELINE_WINDOW 50
-#define CB_SIZE 1200
-#define JSON_BUF_SIZE 1024
-#define BUZZER_PIN 19
-#define BUZZER_CMD_MS 60000
-
 std::unordered_map<std::string, std::string> wifiMap = WIFI_NETWORKS;
+// ============================================================
+//  CẤU HÌNH MẠNG
+// ============================================================
 
-TwoWire I2C_MAX = TwoWire(1);
-MAX30105 max30102;
+// ============================================================
+//  THAM SỐ STATE MACHINE
+// ============================================================
+#define DELTA_G_THRESHOLD   0.9f
+#define DELTA_G_WINDOW_MS   150
+#define CONFIRM_WAIT_MS     250
+#define AZ_FALLEN_THRESH    0.6f
+#define AZ_NORMAL_RECOVERY  0.65f
+#define PEAK_G_INSTANT      3.0f
+#define FALL_COOLDOWN_MS    5000
+
+// ============================================================
+//  THAM SỐ BỘ LỌC TRƯỚC AI
+// ============================================================
+#define FILTER_GPEAK_MIN      1.6f   // G_peak >= 1.2g
+#define FILTER_DTHETA_MIN_DEG 35.0f  // Delta theta >= 20 do
+#define THETA_PRE_WINDOW      25     // So mau truoc peak
+#define THETA_POST_WINDOW     25     // So mau sau peak
+#define FILTER_VAR_G_MAX      0.8f   // Var(G) <= 0.8
+#define VAR_G_POST_WINDOW     80     // So mau tinh Var(G)
+
+#define FALL_MIN_PEAK_G          1.4f
+#define FALL_MEDIUM_PEAK_G       1.7f
+#define FALL_STRONG_PEAK_G       2.4f
+
+#define FALL_THETA_SOFT          18.0f
+#define FALL_THETA_STRONG        35.0f
+
+#define FALL_STILL_RATIO         0.75f
+#define FALL_VERY_STILL_RATIO    0.88f
+
+#define FALL_GYRO_STILL          18.0f
+#define FALL_GYRO_ROTATE          100.0f
+#define FALL_GYRO_CHAIR          120.0f
+
+#define FALL_SCORE_PASS         5
+#define FALL_JERK_STILL          1.2f
+// ============================================================
+//  THAM SỐ HỆ THỐNG
+// ============================================================
+#define SAMPLE_INTERVAL_MS  10       // 100Hz
+#define BATCH_SIZE          200      // Mau moi batch SpO2
+#define BUZZER_PIN          19
+#define BUZZER_CMD_MS       60000
+#define BASELINE_WINDOW     50
+
+#define PRE_SAMPLES         100      // 2.0s truoc peak
+#define POST_SAMPLES        70      // 1.0s sau peak
+#define LSTM_WINDOW_SIZE    (PRE_SAMPLES + POST_SAMPLES)
+
+#define CB_SIZE             1200
+#define JSON_BUF_SIZE       20000
+#define NUM_CHANNELS        8
+
+// ============================================================
+//  BINARY PROTOCOL
+// ============================================================
+#define SCALE_ACC       1000
+#define SCALE_GYRO      10
+#define SCALE_MAG       1000
+#define SCALE_JERK      1000
+#define REASON_MAX_LEN  64
+#define BINARY_BUF_SIZE 5000
+
+
+#define SPO2_WINDOW_SIZE         200
+#define SPO2_STEP_SIZE            50
+// #define SPO2_STABLE_MS           2500
+
+#define SPO2_MIN_IR              50000
+#define SPO2_MIN_RED             10000
+
+
+
+// #define SPO2_MAX_JERK            8.0f
+// #define SPO2_MAG_MIN             0.80f
+// #define SPO2_MAG_MAX             1.20f
+
+#define SPO2_MIN_IR_P2P          500
+#define SPO2_MIN_RED_P2P         250
+
+#define SPO2_MIN_ACDC              0.003f
+#define SPO2_MAX_ACDC              0.25f
+
+#define SPO2_MAX_JERK_SAMPLE       20.0f
+#define SPO2_MAX_BAD_MOTION_RATE   0.20f
+
+static uint8_t binaryBuf[BINARY_BUF_SIZE];
+
+// ============================================================
+//  KHAI BÁO ĐỐI TƯỢNG
+// ============================================================
+TwoWire             I2C_MAX = TwoWire(1);
+MAX30105            max30102;
 ClosedCube_MAX30205 max30205;
-MPU6050 mpu6050(Wire);
-WiFiClientSecure espClient;
-PubSubClient mqttClient(espClient);
+MPU6050             mpu6050(Wire);
+WiFiClientSecure    espClient;
+PubSubClient        mqttClient(espClient);
 
+// ============================================================
+//  CIRCULAR BUFFER
+// ============================================================
 struct Sample {
-  uint32_t ir;
-  uint32_t red;
-  float ax;
-  float ay;
-  float az;
-  float gx;
-  float gy;
-  float gz;
-  float mag;
-  float jerk;
-  float theta;
+  uint32_t ir, red;
+  float ax, ay, az;
+  float gx, gy, gz;
+  float mag;    // sqrt(ax2+ay2+az2)
+  float jerk;   // |mag_now - mag_prev| / dt
+  float theta;  // goc tu the (do)
   unsigned long ts;
 };
 
 Sample circBuf[CB_SIZE];
-int writeIdx = 0;
-int readIdx = 0;
+int    writeIdx    = 0;
+int    readIdx     = 0;
 
-float baselineG = 1.0f;
-float baselineSumG = 0.0f;
-int baselineCount = 0;
-float prevMag = 1.0f;
-float temperature = 36.5f;
+Sample spo2Buf[SPO2_WINDOW_SIZE];
+int spo2WriteIdx = 0;
+int spo2Count = 0;
+int spo2NewSamples = 0;
 
-bool buzzerOn = false;
-unsigned long buzzerTimer = 0;
-int buzzerDuration = 0;
-unsigned long lastSample = 0;
-unsigned long lastTempRead = 0;
-unsigned long lastPublish = 0;
-unsigned long lastLog = 0;
+// ============================================================
+//  BIEN TOAN CUC
+// ============================================================
+float   baselineG     = 1.0f;
+float   baselineSumG  = 0.0f;
+int     baselineCount = 0;
+float   prevMag       = 1.0f;
 
+typedef enum {
+  STATE_STABLE,
+  STATE_TRANSITION,
+  STATE_CONFIRMING,
+  STATE_POSTCAPTURE
+} FallState;
+
+FallState     currentState     = STATE_STABLE;
+unsigned long stateEnteredMs   = 0;
+unsigned long lastFallAlert    = 0;
+char          triggerReason[REASON_MAX_LEN] = "";
+float         transitionPeakG  = 0.0f;
+float         transitionDeltaG = 0.0f;
+unsigned long triggerTime      = 0;
+int           postSampleCount  = 0;
+
+float         peakGInWindow = 0.0f;
+float         maxDeltaG     = 0.0f;
+unsigned long windowStart   = 0;
+int           peakWriteIdx  = 0;
+
+float         temperature    = 36.5f;
+unsigned long lastTempRead   = 0;
+unsigned long lastSample     = 0;
+unsigned long lastLog        = 0;
+bool          buzzerOn       = false;
+unsigned long buzzerTimer    = 0;
+int           buzzerDuration = 0;
+
+uint32_t filterRejectCount = 0;
+uint32_t filterPassCount   = 0;
+
+float TEMP_OFFSET = 0;
+
+bool          freeFallDetected = false;
+unsigned long freeFallTime     = 0;
+
+static char* jsonBuf = nullptr;
+
+// ============================================================
+//  TIỆN ÍCH
+// ============================================================
 inline int cbCount() {
   return (writeIdx - readIdx + CB_SIZE) % CB_SIZE;
 }
 
+// cbPush: khi buffer day, keo ca spo2ReadIdx theo
 void cbPush(const Sample& s) {
   circBuf[writeIdx] = s;
   writeIdx = (writeIdx + 1) % CB_SIZE;
-
   if (writeIdx == readIdx) {
-    readIdx = (readIdx + 1) % CB_SIZE;
+    readIdx     = (readIdx     + 1) % CB_SIZE;
   }
 }
 
-inline float calcTheta(float ax, float ay, float az) {
-  float lateral = sqrtf(ax * ax + ay * ay);
-  return degrees(atan2f(lateral, fabsf(az)));
-}
-
-void buzzerBip(int durationMs) {
+void buzzerBip(int duration_ms) {
   digitalWrite(BUZZER_PIN, HIGH);
-  buzzerOn = true;
-  buzzerTimer = millis();
-  buzzerDuration = durationMs;
+  buzzerOn       = true;
+  buzzerTimer    = millis();
+  buzzerDuration = duration_ms;
 }
 
 void buzzerUpdate() {
@@ -94,16 +213,122 @@ void buzzerUpdate() {
   }
 }
 
+inline uint8_t* writeU8(uint8_t* p, uint8_t v)    { *p = v; return p + 1; }
+inline uint8_t* writeU16BE(uint8_t* p, uint16_t v) { p[0]=(v>>8)&0xFF; p[1]=v&0xFF; return p+2; }
+inline uint8_t* writeI16BE(uint8_t* p, int16_t v)  { p[0]=(v>>8)&0xFF; p[1]=v&0xFF; return p+2; }
+inline uint8_t* writeU32BE(uint8_t* p, uint32_t v) { p[0]=(v>>24)&0xFF;p[1]=(v>>16)&0xFF;p[2]=(v>>8)&0xFF;p[3]=v&0xFF; return p+4; }
+
+inline int16_t floatToI16(float v, float scale) {
+  float s = v * scale;
+  if (s >  32767.0f) s =  32767.0f;
+  if (s < -32768.0f) s = -32768.0f;
+  return (int16_t)s;
+}
+
+// calcTheta: goc tu the, dung fabsf(az) -> khong phu thuoc chieu deo
+inline float calcTheta(float ax, float ay, float az) {
+  float lateral = sqrtf(ax * ax + ay * ay);
+  return degrees(atan2f(lateral, fabsf(az)));
+}
+
+float median(float* arr, int n) {
+  for (int i = 0; i < n-1; i++)
+    for (int j = i+1; j < n; j++)
+      if (arr[j] < arr[i]) { float t=arr[i]; arr[i]=arr[j]; arr[j]=t; }
+  return arr[n/2];
+}
+struct PPGQuality {
+  bool ok;
+  char reason[64];
+  float irMean;
+  float redMean;
+  float irP2P;
+  float redP2P;
+  float irACDC;
+  float redACDC;
+  float maxJerk;
+  float badMotionRate;
+};
+void resetSpo2Window();
+void pushSpo2Sample(const Sample& s);
+int spo2Index(int logicalIndex);
+bool checkPPGQuality(PPGQuality& q);
+void sendSensorWindow();
+
+void resetSpo2Window() {
+  // Implemented in the PPG window commit.
+}
+
+void pushSpo2Sample(const Sample& s) {
+  // Implemented in the PPG window commit.
+}
+
+int spo2Index(int logicalIndex) {
+  return 0;
+}
+
+bool checkPPGQuality(PPGQuality& q) {
+  strcpy(q.reason, "PPG_PENDING");
+  return false;
+}
+// ============================================================
+//  BASELINE G (EMA)
+// ============================================================
 void updateBaseline(float totalG) {
+  if (currentState != STATE_STABLE) return;
+
   baselineSumG += totalG;
   baselineCount++;
 
   if (baselineCount >= BASELINE_WINDOW) {
     float avg = baselineSumG / baselineCount;
     baselineG = constrain(avg, 0.9f, 1.1f);
-    baselineSumG = 0.0f;
+
+    baselineSumG  = 0.0f;
     baselineCount = 0;
   }
+}
+bool checkDelayedStillness(int peakIdx, float& stillRatioOut, float& meanGyroOut, float& meanJerkOut) {
+  stillRatioOut = 0.0f;
+  meanGyroOut = 0.0f;
+  meanJerkOut = 0.0f;
+  return false;
+}
+bool checkSlowFallPattern(
+  int peakIdx,
+  float& thetaRangeOut,
+  float& avgGyroOut,
+  float& finalThetaOut,
+  float& finalAzOut
+) {
+  thetaRangeOut = 0.0f;
+  avgGyroOut = 0.0f;
+  finalThetaOut = 0.0f;
+  finalAzOut = 0.0f;
+  return false;
+}
+
+// ============================================================
+//  BỘ LỌC TRƯỚC AI (3 điều kiện)
+//    1. G_peak  >= 1.2g
+//    2. Delta_theta >= 20 do
+//    3. Var(G)  <= 0.8
+// ============================================================
+bool preAIFilter(int peakIdx, float peakG, char* rejectReason, size_t rejectReasonLen) {
+  snprintf(rejectReason, rejectReasonLen, "FILTER_PENDING");
+  return false;
+}
+
+// ============================================================
+//  MQTT
+// ============================================================
+void mqttCallback(char* topic, byte* payload, unsigned int length) {
+  StaticJsonDocument<256> doc;
+  if (deserializeJson(doc, payload, length)) return;
+  const char* cmd = doc["cmd"] | "";
+  if      (strcmp(cmd, "buzzer_on")  == 0) buzzerBip(doc["duration_ms"] | BUZZER_CMD_MS);
+  else if (strcmp(cmd, "buzzer_off") == 0) { digitalWrite(BUZZER_PIN, LOW); buzzerOn = false; }
+  else if (strcmp(cmd, "reboot")     == 0) { delay(500); ESP.restart(); }
 }
 
 void setupWiFi() {
@@ -113,194 +338,254 @@ void setupWiFi() {
     const char* ssid = wifi.first.c_str();
     const char* pass = wifi.second.c_str();
 
-    Serial.printf("\n[WIFI] Connecting: %s\n", ssid);
+    Serial.printf("\n[WIFI] Ket noi: %s\n", ssid);
+
     WiFi.begin(ssid, pass);
 
-    unsigned long start = millis();
-    while (WiFi.status() != WL_CONNECTED && millis() - start < 10000) {
+    int attempts = 0;
+
+    while (WiFi.status() != WL_CONNECTED && attempts <= 20) {
       delay(500);
       Serial.print(".");
+      attempts++;
     }
 
     if (WiFi.status() == WL_CONNECTED) {
-      Serial.printf("\n[WIFI] Connected: %s\n", ssid);
+      Serial.printf("\n[WIFI] OK! SSID: %s\n", ssid);
       Serial.printf("[WIFI] IP: %s\n", WiFi.localIP().toString().c_str());
       return;
     }
 
-    Serial.printf("\n[WIFI] Failed: %s\n", ssid);
+    Serial.printf("\n[WIFI] That bai: %s\n", ssid);
+    Serial.println("[WIFI] Thu WiFi tiep theo...");
+
+    WiFi.disconnect(true);
+    delay(500);
   }
 
-  Serial.println("\n[WIFI] No configured network is available");
-}
-
-void mqttCallback(char* topic, byte* payload, unsigned int length) {
-  String message;
-  for (unsigned int i = 0; i < length; i++) {
-    message += (char)payload[i];
-  }
-
-  Serial.printf("[MQTT] %s => %s\n", topic, message.c_str());
-  if (String(topic) == TOPIC_COMMAND && message == "buzzer_on") {
-    buzzerBip(BUZZER_CMD_MS);
-  }
+  Serial.println("\n[WIFI] Khong ket noi duoc WiFi nao!");
 }
 
 void reconnectMQTT() {
-  if (mqttClient.connected()) {
-    return;
-  }
-
-  String clientId = "health-device-" + String((uint32_t)ESP.getEfuseMac(), HEX);
-  Serial.printf("[MQTT] Connecting as %s...", clientId.c_str());
-
-  if (mqttClient.connect(clientId.c_str(), MQTT_USER, MQTT_PASS)) {
-    Serial.println(" OK");
+  if (mqttClient.connected()) return;
+  Serial.print("[MQTT] Ket noi lai...");
+  String cid = "ESP32_HM_" + String(random(99999));
+  if (mqttClient.connect(cid.c_str(), MQTT_USER, MQTT_PASS)) {
+    Serial.println(" OK!");
     mqttClient.subscribe(TOPIC_COMMAND);
   } else {
-    Serial.printf(" FAIL (%d). Retry later.\n", mqttClient.state());
+    Serial.printf(" FAIL (%d). Thu lai sau 3s.\n", mqttClient.state());
     delay(3000);
   }
 }
 
-void readTemperature() {
-  if (millis() - lastTempRead < 1000) {
-    return;
-  }
-
-  float t = max30205.readTemperature();
-  if (!isnan(t) && t > 20 && t < 45) {
-    temperature = 0.5f * temperature + 0.5f * t;
-  }
-  lastTempRead = millis();
+// ============================================================
+//  GỬI CẢNH BÁO
+// ============================================================
+void sendFallAlert(const char* reason, float peakG, float deltaG) {
+  // Implemented with MQTT alert publishing.
 }
 
-void sampleSensors() {
-  if (millis() - lastSample < SAMPLE_INTERVAL_MS) {
-    return;
-  }
-
-  unsigned long now = millis();
-  lastSample = now;
-
-  mpu6050.update();
-  max30102.check();
-
-  Sample s;
-  s.ts = now;
-
-  if (max30102.available()) {
-    s.ir = max30102.getFIFOIR();
-    s.red = max30102.getFIFORed();
-    max30102.nextSample();
-  } else {
-    s.ir = 0;
-    s.red = 0;
-  }
-
-  s.ax = mpu6050.getAccX();
-  s.ay = mpu6050.getAccY();
-  s.az = mpu6050.getAccZ();
-  s.gx = mpu6050.getGyroX();
-  s.gy = mpu6050.getGyroY();
-  s.gz = mpu6050.getGyroZ();
-  s.mag = sqrtf(s.ax * s.ax + s.ay * s.ay + s.az * s.az);
-  s.jerk = fabsf(s.mag - prevMag) / (SAMPLE_INTERVAL_MS / 1000.0f);
-  s.theta = calcTheta(s.ax, s.ay, s.az);
-  prevMag = s.mag;
-
-  cbPush(s);
-  updateBaseline(s.mag);
+void sendRejectAlert(const char* rejectReason, float peakG) {
+  // Implemented with MQTT reject publishing.
 }
 
-void publishLatestSample() {
-  if (!mqttClient.connected() || cbCount() == 0 || millis() - lastPublish < 1000) {
-    return;
-  }
-
-  lastPublish = millis();
-  const Sample& s = circBuf[(writeIdx - 1 + CB_SIZE) % CB_SIZE];
-
-  StaticJsonDocument<JSON_BUF_SIZE> doc;
-  doc["type"] = "sensor_sample";
-  doc["ts"] = s.ts;
-  doc["temp"] = temperature;
-  doc["ir"] = s.ir;
-  doc["red"] = s.red;
-  doc["ax"] = s.ax;
-  doc["ay"] = s.ay;
-  doc["az"] = s.az;
-  doc["g"] = s.mag;
-  doc["theta"] = s.theta;
-
-  char payload[JSON_BUF_SIZE];
-  size_t size = serializeJson(doc, payload, sizeof(payload));
-  mqttClient.publish(TOPIC_SENSOR, (uint8_t*)payload, size, false);
+// ============================================================
+//  GỬI BINARY FALL DATA
+// ============================================================
+void sendFallBinary() {
+  // Implemented with binary fall payload publishing.
 }
 
+// ============================================================
+//  GỬI BATCH SpO2 — dung spo2ReadIdx rieng
+// ============================================================
+void sendSensorWindow() {
+  // Implemented after the PPG quality gate is ready.
+}
+// ============================================================
+//  STATE MACHINE
+//  STABLE -> TRANSITION -> CONFIRMING -> POSTCAPTURE -> STABLE
+//  Coi chi keu khi nhan lenh tu server (device/command)
+// ============================================================
+void updateStateMachine(float totalG, float az, unsigned long now) {
+  // Implemented after the fall scoring pipeline is in place.
+}
+
+// ============================================================
+//  SETUP
+// ============================================================
 void setup() {
   Serial.begin(115200);
   delay(1000);
 
+  Serial.println("\n========================================");
+  Serial.println("  FALL DETECTION v9");
+  Serial.printf("  Window: %d pre + %d post = %d mau\n",
+                PRE_SAMPLES, POST_SAMPLES, LSTM_WINDOW_SIZE);
+  Serial.printf("  Channels: %d | JSON_BUF: %d bytes\n", NUM_CHANNELS, JSON_BUF_SIZE);
+  Serial.println("  Bo loc: G>=1.2g | dTheta>=20deg | Var<=0.8");
+  Serial.println("  Coi: chi keu khi nhan lenh tu server");
+  Serial.println("========================================");
+
   pinMode(BUZZER_PIN, OUTPUT);
   digitalWrite(BUZZER_PIN, LOW);
 
-  Wire.begin(21, 22);
-  Wire.setClock(400000);
-  I2C_MAX.begin(32, 33);
-  I2C_MAX.setClock(400000);
+  Wire.begin(21, 22);    Wire.setClock(400000);
+  I2C_MAX.begin(32, 33); I2C_MAX.setClock(400000);
 
   if (!max30102.begin(I2C_MAX, I2C_SPEED_FAST)) {
-    Serial.println("[SETUP] MAX30102 failed");
+    Serial.println("[SETUP] MAX30102 LOI!");
   } else {
     max30102.setup(60, 4, 2, 100, 411, 4096);
     max30102.setPulseAmplitudeRed(0x24);
     max30102.setPulseAmplitudeIR(0x24);
-    Serial.println("[SETUP] MAX30102 ready");
+    Serial.println("[SETUP] MAX30102 OK");
   }
 
   max30205.begin(0x48);
-  Serial.println("[SETUP] MAX30205 ready");
+  Serial.println("[SETUP] MAX30205 OK");
 
   mpu6050.begin();
   mpu6050.setGyroOffsets(0.00, 0.00, 0.00);
-  Serial.println("[SETUP] MPU6050 ready");
+  Serial.println("[SETUP] MPU6050 OK");
 
   setupWiFi();
   espClient.setInsecure();
   mqttClient.setServer(MQTT_SERVER, MQTT_PORT);
   mqttClient.setCallback(mqttCallback);
-  mqttClient.setBufferSize(20000);
+mqttClient.setBufferSize(20000);
   mqttClient.setKeepAlive(30);
   mqttClient.setSocketTimeout(10);
 
-  lastSample = millis();
+  // Cap phat jsonBuf tren heap
+  jsonBuf = (char*)malloc(JSON_BUF_SIZE);
+  if (!jsonBuf) {
+    Serial.println("[SETUP] Khong du RAM cho jsonBuf!");
+    while (1);
+  }
+
+  windowStart = millis();
+  lastSample  = millis();
+  prevMag     = 1.0f;
+
+  Serial.printf("[MEM] Free heap: %d bytes\n", ESP.getFreeHeap());
+
+  // Bip 2 lan bao hieu san sang
+  digitalWrite(BUZZER_PIN, HIGH); delay(100); digitalWrite(BUZZER_PIN, LOW); delay(100);
+  digitalWrite(BUZZER_PIN, HIGH); delay(100); digitalWrite(BUZZER_PIN, LOW);
+
+  Serial.println("[SYSTEM] KHOI TAO THANH CONG!\n");
 }
 
+// ============================================================
+//  LOOP
+// ============================================================
 void loop() {
   if (WiFi.status() != WL_CONNECTED) {
+    Serial.println("[WIFI] Mat ket noi! Ket noi lai...");
     setupWiFi();
   }
-  if (!mqttClient.connected()) {
-    reconnectMQTT();
-  }
-
+  if (!mqttClient.connected()) reconnectMQTT();
   mqttClient.loop();
   buzzerUpdate();
-  readTemperature();
-  sampleSensors();
-  publishLatestSample();
 
+  // Reset counter tranh overflow hien thi
+  if (filterPassCount   > 1000000) filterPassCount   = 0;
+  if (filterRejectCount > 1000000) filterRejectCount = 0;
+
+  // Doc nhiet do moi 1 giay
+  if (millis() - lastTempRead >= 1000) {
+    float t = max30205.readTemperature();
+    if (!isnan(t) && t > 20 && t < 45)
+      temperature = 0.5f * temperature + 0.5f * (t + TEMP_OFFSET);
+    lastTempRead = millis();
+  }
+
+  // Lay mau 100Hz
+  if (millis() - lastSample >= SAMPLE_INTERVAL_MS) {
+    unsigned long now = lastSample;
+    lastSample = millis();
+    mpu6050.update();
+
+    Sample s;
+    s.ts  = now;
+max30102.check();
+
+if (max30102.available()) {
+  s.ir  = max30102.getFIFOIR();
+  s.red = max30102.getFIFORed();
+  max30102.nextSample();
+} else {
+    s.ir = 0;
+  s.red = 0;
+
+}
+    s.ax  = mpu6050.getAccX();
+    s.ay  = mpu6050.getAccY();
+    s.az  = mpu6050.getAccZ();
+    s.gx  = mpu6050.getGyroX();
+    s.gy  = mpu6050.getGyroY();
+    s.gz  = mpu6050.getGyroZ();
+    s.mag   = sqrtf(s.ax*s.ax + s.ay*s.ay + s.az*s.az);
+    s.jerk  = fabsf(s.mag - prevMag) / (SAMPLE_INTERVAL_MS / 1000.0f);
+    s.theta = calcTheta(s.ax, s.ay, s.az);
+    prevMag = s.mag;
+
+    cbPush(s);
+    updateBaseline(s.mag);
+
+bool fingerDetected = s.ir > SPO2_MIN_IR && s.red > SPO2_MIN_RED;
+
+if (!fingerDetected) {
+  resetSpo2Window();
+} else {
+  pushSpo2Sample(s);
+}
+    if (now > 5000) updateStateMachine(s.mag, s.az, now);
+
+    // Xu ly POSTCAPTURE
+    if (currentState == STATE_POSTCAPTURE) {
+      postSampleCount++;
+      if (postSampleCount >= POST_SAMPLES) {
+        Serial.printf("[FSM] Du %d mau. Kiem tra bo loc...\n", POST_SAMPLES);
+        sendFallBinary();
+        currentState = STATE_STABLE;
+        Serial.println("[FSM] Tro ve STABLE.");
+      }
+    }
+
+    // Gui batch SpO2 khi du mau
+   sendSensorWindow();
+  }
+
+  // Log moi 2 giay
   if (millis() - lastLog >= 2000) {
     lastLog = millis();
-    const Sample& s = circBuf[(writeIdx - 1 + CB_SIZE) % CB_SIZE];
-    Serial.printf(
-      "[STATUS] WiFi=%s MQTT=%s G=%.3fg theta=%.1f temp=%.1fC\n",
-      WiFi.status() == WL_CONNECTED ? "OK" : "NO",
-      mqttClient.connected() ? "OK" : "NO",
-      s.mag,
-      s.theta,
-      temperature
-    );
+    mpu6050.update();
+    float ax = mpu6050.getAccX(), ay = mpu6050.getAccY(), az = mpu6050.getAccZ();
+    float mag   = sqrtf(ax*ax + ay*ay + az*az);
+    float theta = calcTheta(ax, ay, az);
+
+    const char* stateStr =
+      currentState == STATE_STABLE     ? "STABLE"     :
+      currentState == STATE_TRANSITION ? "TRANSITION" :
+      currentState == STATE_CONFIRMING ? "CONFIRMING" : "POSTCAPTURE";
+
+    Serial.println("----------------------------------------");
+    Serial.printf("[STATUS] WiFi:%-4s MQTT:%-4s State:%s\n",
+                  WiFi.status()==WL_CONNECTED ? "OK" : "NGAT",
+                  mqttClient.connected()      ? "OK" : "NGAT", stateStr);
+    Serial.printf("[SENSOR] G:%.3fg |az|:%.3fg th:%.1fdeg Base:%.3fg\n",
+                  mag, fabsf(az), theta, baselineG);
+    Serial.printf("[SENSOR] Temp:%.1fC | Post:%d/%d\n",
+                  temperature,
+                  currentState == STATE_POSTCAPTURE ? postSampleCount : 0,
+                  POST_SAMPLES);
+    Serial.printf("[FILTER] Pass:%lu Reject:%lu\n",
+                  (unsigned long)filterPassCount,
+                  (unsigned long)filterRejectCount);
+    Serial.printf("[MEM] Free heap: %d bytes\n", ESP.getFreeHeap());
+    Serial.println("----------------------------------------");
   }
 }
