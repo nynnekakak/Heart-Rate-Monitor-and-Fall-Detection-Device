@@ -463,8 +463,266 @@ bool checkSlowFallPattern(
 //    3. Var(G)  <= 0.8
 // ============================================================
 bool preAIFilter(int peakIdx, float peakG, char* rejectReason, size_t rejectReasonLen) {
-  snprintf(rejectReason, rejectReasonLen, "FILTER_PENDING");
+  if (cbCount() < THETA_PRE_WINDOW + THETA_POST_WINDOW) {
+    strcpy(rejectReason, "REJECT_NOT_ENOUGH_DATA");
+    return false;
+  }
+
+  float thetaBeforeArr[THETA_PRE_WINDOW];
+  float thetaAfterArr[THETA_POST_WINDOW];
+
+  for (int i = 0; i < THETA_PRE_WINDOW; i++) {
+    int idx = (peakIdx - THETA_PRE_WINDOW + i + CB_SIZE) % CB_SIZE;
+    thetaBeforeArr[i] = circBuf[idx].theta;
+  }
+
+  for (int i = 0; i < THETA_POST_WINDOW; i++) {
+    int idx = (peakIdx + i) % CB_SIZE;
+    thetaAfterArr[i] = circBuf[idx].theta;
+  }
+
+  float thetaBefore = median(thetaBeforeArr, THETA_PRE_WINDOW);
+  float thetaAfter  = median(thetaAfterArr, THETA_POST_WINDOW);
+  float deltaTheta  = fabsf(thetaAfter - thetaBefore);
+
+  float sumG = 0.0f;
+  float sumG2 = 0.0f;
+  float sumGyro = 0.0f;
+  float maxGyro = 0.0f;
+  int stillCount = 0;
+
+  for (int i = 0; i < VAR_G_POST_WINDOW; i++) {
+    const Sample& s = circBuf[(peakIdx + i) % CB_SIZE];
+
+    float g = s.mag;
+    float gyroMag = sqrtf(s.gx * s.gx + s.gy * s.gy + s.gz * s.gz);
+
+    sumG += g;
+    sumG2 += g * g;
+    sumGyro += gyroMag;
+
+    if (gyroMag > maxGyro) maxGyro = gyroMag;
+
+    if (s.jerk < FALL_JERK_STILL && gyroMag < FALL_GYRO_STILL) {
+      stillCount++;
+    }
+  }
+
+  float meanG = sumG / VAR_G_POST_WINDOW;
+  float varG = (sumG2 / VAR_G_POST_WINDOW) - (meanG * meanG);
+  if (varG < 0.0f) varG = 0.0f;
+
+  float meanGyro = sumGyro / VAR_G_POST_WINDOW;
+  float stillRatio = (float)stillCount / VAR_G_POST_WINDOW;
+  float delayedStillRatio = 0.0f;
+float delayedMeanGyro = 0.0f;
+float delayedMeanJerk = 0.0f;
+
+bool delayedStill = checkDelayedStillness(
+  peakIdx,
+  delayedStillRatio,
+  delayedMeanGyro,
+  delayedMeanJerk
+);
+float slowThetaRange = 0.0f;
+float slowAvgGyro = 0.0f;
+float slowFinalTheta = 0.0f;
+float slowFinalAz = 0.0f;
+
+bool slowFall = checkSlowFallPattern(
+  peakIdx,
+  slowThetaRange,
+  slowAvgGyro,
+  slowFinalTheta,
+  slowFinalAz
+);
+bool violentFallLike =
+  peakG >= 2.7f &&
+  maxGyro >= 350.0f;
+
+bool hardRotatingFallLike =
+  peakG >= 2.5f &&
+  maxGyro >= 300.0f &&
+  delayedMeanGyro >= 60.0f &&
+  delayedMeanJerk >= 4.0f;
+
+bool activeADL =
+  peakG < 2.4f &&
+  maxGyro < 280.0f &&
+  meanGyro >= 30.0f &&
+  delayedStillRatio < 0.35f &&
+  stillRatio < 0.45f &&
+  delayedMeanGyro >= 25.0f &&
+  delayedMeanJerk >= 2.0f;
+
+bool runningLike =
+  peakG >= 1.4f &&
+  peakG < 2.4f &&
+  maxGyro >= 70.0f &&
+  maxGyro <= 260.0f &&
+  meanGyro >= 30.0f &&
+  delayedStillRatio < 0.35f &&
+  delayedMeanGyro >= 25.0f &&
+  delayedMeanJerk >= 2.0f;
+
+bool stairLikePost =
+  peakG >= 1.2f &&
+  peakG < 2.4f &&
+  maxGyro < 260.0f &&
+  meanGyro >= 20.0f &&
+  delayedStillRatio < 0.40f &&
+  stillRatio < 0.50f &&
+  delayedMeanJerk >= 1.8f;
+
+bool jumpLandingLikePost =
+  peakG >= 1.8f &&
+  peakG < 2.6f &&
+  maxGyro < 300.0f &&
+  delayedStillRatio < 0.45f &&
+  stillRatio < 0.50f &&
+  delayedMeanGyro >= 20.0f &&
+  delayedMeanJerk >= 1.8f;
+
+if (!violentFallLike && !hardRotatingFallLike &&
+    (activeADL || runningLike || stairLikePost || jumpLandingLikePost)) {
+  snprintf(rejectReason, rejectReasonLen,
+           "REJECT_ADL_ACTIVE: peak=%.2fg dTheta=%.1f meanGyro=%.1f maxGyro=%.1f still=%.2f delayedStill=%.2f delayedGyro=%.1f delayedJerk=%.2f",
+           peakG,
+           deltaTheta,
+           meanGyro,
+           maxGyro,
+           stillRatio,
+           delayedStillRatio,
+           delayedMeanGyro,
+           delayedMeanJerk);
   return false;
+}
+  bool strongImpact = peakG >= FALL_STRONG_PEAK_G;
+  bool mediumImpact = peakG >= FALL_MEDIUM_PEAK_G;
+  bool weakImpact   = peakG >= FALL_MIN_PEAK_G;
+
+  bool thetaStrong = deltaTheta >= FALL_THETA_STRONG;
+  bool thetaSoft   = deltaTheta >= FALL_THETA_SOFT;
+
+  bool postStill =
+    stillRatio >= FALL_STILL_RATIO &&
+    meanGyro < FALL_GYRO_STILL;
+
+  bool veryStill =
+    stillRatio >= FALL_VERY_STILL_RATIO &&
+    meanGyro < 18.0f;
+
+  bool rotationStrong = maxGyro >= FALL_GYRO_ROTATE;
+
+bool chairLike =
+  peakG >= 1.8f &&
+  maxGyro >= FALL_GYRO_CHAIR &&
+  deltaTheta >= 25.0f &&
+  stillRatio >= 0.80f;
+
+  int score = 0;
+
+  if (strongImpact) score += 3;
+  else if (mediumImpact) score += 2;
+  else if (weakImpact) score += 1;
+
+  if (thetaStrong) score += 2;
+  else if (thetaSoft) score += 1;
+  if (slowFall) score += 3;
+
+if (postStill) score += 2;
+if (veryStill) score += 1;
+if (delayedStill) score += 3;
+  if (rotationStrong) score += 1;
+  if (chairLike) score += 2;
+  if (freeFallDetected) score += 2;
+
+bool pass = false;
+
+bool violentFallWithoutStillness =
+  peakG >= 2.7f &&
+  maxGyro >= 350.0f;
+
+bool hardRotatingFallWithoutStillness =
+  peakG >= 2.5f &&
+  maxGyro >= 300.0f &&
+  delayedMeanGyro >= 60.0f &&
+  delayedMeanJerk >= 4.0f;
+bool fallWithStillness =
+  strongImpact &&
+  deltaTheta >= 20.0f &&
+  delayedStill;
+
+bool fallWithMovement =
+  strongImpact &&
+  peakG >= 2.5f &&
+  rotationStrong &&
+  deltaTheta >= 25.0f;
+
+bool mediumFallWithMovement =
+  mediumImpact &&
+  peakG >= 1.8f &&
+  rotationStrong &&
+  deltaTheta >= 35.0f &&
+  score >= FALL_SCORE_PASS;
+
+bool chairOrSideFall =
+  peakG >= 1.6f &&
+  maxGyro >= 140.0f &&
+  deltaTheta >= 15.0f &&
+  (delayedStillRatio >= 0.20f || meanGyro >= 30.0f);
+
+bool chairOrSideFallMoving =
+  peakG >= 1.9f &&
+  maxGyro >= 200.0f &&
+  deltaTheta >= 20.0f &&
+  delayedStillRatio >= 0.25f &&
+  delayedMeanGyro < 45.0f;
+
+bool slowSupportedFallMoving =
+  peakG >= 1.25f &&
+  peakG < 2.4f &&
+  slowFall &&
+  slowThetaRange >= 40.0f &&
+  slowAvgGyro >= 25.0f &&
+  slowAvgGyro <= 180.0f;
+
+if (slowSupportedFallMoving) {
+  pass = true;
+}
+
+if (fallWithStillness) {
+  pass = true;
+}
+
+if (fallWithMovement) {
+  pass = true;
+}
+
+if (mediumFallWithMovement) {
+  pass = true;
+}
+
+if (chairOrSideFall || chairOrSideFallMoving) {
+  pass = true;
+}
+if (violentFallWithoutStillness || hardRotatingFallWithoutStillness) {
+  pass = true;
+}
+  if (!pass) {
+snprintf(rejectReason, rejectReasonLen,
+         "REJECT_SCORE: score=%d peak=%.2fg dTheta=%.1f varG=%.3f meanGyro=%.1f maxGyro=%.1f still=%.2f delayedStill=%.2f delayedGyro=%.1f delayedJerk=%.2f",
+         score, peakG, deltaTheta, varG, meanGyro, maxGyro, stillRatio,
+         delayedStillRatio, delayedMeanGyro, delayedMeanJerk);
+    return false;
+  }
+
+snprintf(rejectReason, rejectReasonLen,
+         "PASS_SCORE: score=%d peak=%.2fg dTheta=%.1f varG=%.3f meanGyro=%.1f maxGyro=%.1f still=%.2f delayedStill=%.2f delayedGyro=%.1f delayedJerk=%.2f",
+         score, peakG, deltaTheta, varG, meanGyro, maxGyro, stillRatio,
+         delayedStillRatio, delayedMeanGyro, delayedMeanJerk);
+
+  return true;
 }
 
 // ============================================================
