@@ -1,48 +1,40 @@
 # IoT Health Monitoring System
 
-A real-time IoT system that collects health data from ESP32 sensors, processes it in a Python backend, and visualizes results in a Flutter app.
+A real-time IoT system that collects health data from ESP32 sensors and visualizes it in a Flutter app.
 
 ## Architecture
 
-ESP32 -> MQTT -> Python Backend (AI/Rule Logic) -> Flutter App
+ESP32 sensors -> MQTT broker -> Flutter app
 
 ## Tech Stack
 
 - Embedded: ESP32 (Arduino)
 - Communication: MQTT
-- Backend: Python 3.11
 - Frontend: Flutter
-- CI: GitHub Actions
 
 ## Branch Model
 
-- `main`: integration/release branch (contains both backend and frontend)
-- `backend`: backend-only development branch
-- `frontend`: frontend-only development branch
+- `main`: integration/release branch for firmware and the Flutter app
+- `iot`: firmware development branch
+- `frontend`: Flutter app development branch
 
 Recommended workflow:
 
-1. Develop features in `backend` or `frontend`.
-2. Open PR to `main` when ready.
-3. Resolve conflicts (if any), make sure CI passes, then merge.
+1. Develop firmware changes in `health/` and app changes in `frontend/`.
+2. Open a PR to `main` when ready.
+3. Resolve conflicts, verify the affected project, then merge.
 
-## Repository Structure (main)
+## Repository Structure
 
-- `backend/`: backend service and model logic
+- `health/`: ESP32 firmware and sensor/MQTT logic
 - `frontend/`: Flutter application
-- `.github/workflows/backend-ci.yml`: backend CI
-- `.github/workflows/flutter-ci.yml`: frontend CI
+- `FRONTEND_WORKFLOW.md`: frontend branch workflow notes
 
 ## Local Setup
 
-### Backend
+### Firmware
 
-```bash
-cd backend
-pip install -r requirements.txt
-python -c "from model import classify; assert classify(70, 36.5) == 'NORMAL'; print('model.py OK')"
-python app.py
-```
+Open `health/health.ino` in Arduino IDE or your ESP32 toolchain, configure the board and required libraries, then upload to the device.
 
 ### Frontend
 
@@ -53,12 +45,7 @@ flutter analyze --no-pub
 flutter run
 ```
 
-## CI Workflows
-
-- Backend CI triggers on changes under `backend/**` and `.github/workflows/backend-ci.yml`.
-- Flutter CI triggers on changes under `frontend/**` and `.github/workflows/flutter-ci.yml`.
-
 ## Notes
 
-- Keep API contract changes documented in PR descriptions.
-- If backend payload changes, update frontend parsing in the same integration cycle.
+- The Flutter app receives live data from MQTT.
+- Keep MQTT topic/payload changes documented when updating both `health/` and `frontend/`.

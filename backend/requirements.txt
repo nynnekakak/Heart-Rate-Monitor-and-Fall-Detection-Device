@@ -1,3 +1,0 @@
-# Backend dependencies
-paho-mqtt==1.6.1
-certifi>=2024.0.0
