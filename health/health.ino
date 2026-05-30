@@ -378,10 +378,31 @@ void updateBaseline(float totalG) {
   }
 }
 bool checkDelayedStillness(int peakIdx, float& stillRatioOut, float& meanGyroOut, float& meanJerkOut) {
-  stillRatioOut = 0.0f;
-  meanGyroOut = 0.0f;
-  meanJerkOut = 0.0f;
-  return false;
+  const int START_OFFSET = 30;
+  const int CHECK_WINDOW = 50;
+
+  int stillCount = 0;
+  float sumGyro = 0.0f;
+  float sumJerk = 0.0f;
+
+  for (int i = 0; i < CHECK_WINDOW; i++) {
+    const Sample& s = circBuf[(peakIdx + START_OFFSET + i) % CB_SIZE];
+
+    float gyroMag = sqrtf(s.gx * s.gx + s.gy * s.gy + s.gz * s.gz);
+
+    sumGyro += gyroMag;
+    sumJerk += s.jerk;
+
+    if (s.jerk < 1.5f && gyroMag < 25.0f) {
+      stillCount++;
+    }
+  }
+
+  stillRatioOut = (float)stillCount / CHECK_WINDOW;
+  meanGyroOut = sumGyro / CHECK_WINDOW;
+  meanJerkOut = sumJerk / CHECK_WINDOW;
+
+  return stillRatioOut >= 0.70f && meanGyroOut < 30.0f && meanJerkOut < 2.5f;
 }
 bool checkSlowFallPattern(
   int peakIdx,
@@ -390,11 +411,49 @@ bool checkSlowFallPattern(
   float& finalThetaOut,
   float& finalAzOut
 ) {
-  thetaRangeOut = 0.0f;
-  avgGyroOut = 0.0f;
-  finalThetaOut = 0.0f;
-  finalAzOut = 0.0f;
-  return false;
+  const int BACK = 80;   // 0.8s trước peak
+  const int FORWARD = 100; // 1.0s sau peak
+
+  float minTheta = 999.0f;
+  float maxTheta = 0.0f;
+  float sumGyro = 0.0f;
+  int count = 0;
+
+  for (int i = -BACK; i < FORWARD; i++) {
+    int idx = (peakIdx + i + CB_SIZE) % CB_SIZE;
+    const Sample& s = circBuf[idx];
+
+    if (s.theta < minTheta) minTheta = s.theta;
+    if (s.theta > maxTheta) maxTheta = s.theta;
+
+    float gyroMag = sqrtf(s.gx * s.gx + s.gy * s.gy + s.gz * s.gz);
+    sumGyro += gyroMag;
+    count++;
+  }
+
+  thetaRangeOut = maxTheta - minTheta;
+  avgGyroOut = sumGyro / count;
+
+  const int FINAL_WINDOW = 30;
+  float sumThetaFinal = 0.0f;
+  float sumAzFinal = 0.0f;
+
+  for (int i = 0; i < FINAL_WINDOW; i++) {
+    int idx = (peakIdx + FORWARD - FINAL_WINDOW + i + CB_SIZE) % CB_SIZE;
+    const Sample& s = circBuf[idx];
+
+    sumThetaFinal += s.theta;
+    sumAzFinal += fabsf(s.az);
+  }
+
+  finalThetaOut = sumThetaFinal / FINAL_WINDOW;
+  finalAzOut = sumAzFinal / FINAL_WINDOW;
+
+  bool postureChangedMuch = thetaRangeOut >= 30.0f;
+  bool motionIsModerate = avgGyroOut >= 20.0f && avgGyroOut <= 160.0f;
+  bool finalLooksFallen = finalThetaOut >= 35.0f || finalAzOut <= 0.70f;
+
+  return postureChangedMuch && motionIsModerate && finalLooksFallen;
 }
 
 // ============================================================
