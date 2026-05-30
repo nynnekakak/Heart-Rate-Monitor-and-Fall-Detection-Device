@@ -789,18 +789,91 @@ void reconnectMQTT() {
 //  GỬI CẢNH BÁO
 // ============================================================
 void sendFallAlert(const char* reason, float peakG, float deltaG) {
-  // Implemented with MQTT alert publishing.
+  char buf[192];
+  snprintf(buf, sizeof(buf),
+    "{\"status\":\"checking\",\"trigger\":\"%s\",\"peak_g\":%.2f,\"delta_g\":%.2f}",
+    reason, peakG, deltaG);
+  mqttClient.publish(TOPIC_ALERT, buf, false);
+  Serial.printf("[ALERT] %s | peak=%.2fg delta=%.2fg\n", reason, peakG, deltaG);
 }
 
 void sendRejectAlert(const char* rejectReason, float peakG) {
-  // Implemented with MQTT reject publishing.
+  char buf[512];
+  snprintf(buf, sizeof(buf),
+    "{\"status\":\"rejected\",\"reason\":\"%s\",\"peak_g\":%.2f,\"total_rejected\":%lu}",
+    rejectReason, peakG, (unsigned long)filterRejectCount);
+  mqttClient.publish(TOPIC_ALERT, buf, false);
+  Serial.printf("[FILTER] BI LOAI: %s\n", rejectReason);
 }
 
 // ============================================================
 //  GỬI BINARY FALL DATA
 // ============================================================
 void sendFallBinary() {
-  // Implemented with binary fall payload publishing.
+  char filterLog[384] = "";
+  bool passed = preAIFilter(peakWriteIdx, transitionPeakG, filterLog, sizeof(filterLog));
+
+  if (!passed) {
+    filterRejectCount++;
+    Serial.printf("[FILTER] %s | Tong reject: %lu\n", filterLog, (unsigned long)filterRejectCount);
+    if (mqttClient.connected()) sendRejectAlert(filterLog, transitionPeakG);
+    return;
+  }
+
+  filterPassCount++;
+  lastFallAlert = millis();
+    sendFallAlert(triggerReason, transitionPeakG, transitionDeltaG);
+  Serial.printf("[FILTER] %s | Tong pass: %lu\n", filterLog, (unsigned long)filterPassCount);
+
+  peakWriteIdx  = peakWriteIdx % CB_SIZE;
+  int preAvail  = (peakWriteIdx - readIdx + CB_SIZE) % CB_SIZE;
+  int actualPre = min(preAvail, PRE_SAMPLES);
+  int actualPost = min(POST_SAMPLES, cbCount() - actualPre);
+  if (actualPost < 0) actualPost = 0;
+  int totalSend = actualPre + actualPost;
+
+  if (totalSend == 0) {
+    Serial.println("[AI] Khong du du lieu!");
+    return;
+  }
+
+  uint8_t* ptr = binaryBuf;
+  ptr = writeU32BE(ptr, (uint32_t)triggerTime);
+  ptr = writeU16BE(ptr, (uint16_t)totalSend);
+  ptr = writeU8(ptr,   (uint8_t)actualPre);
+  uint8_t rlen = (uint8_t)strnlen(triggerReason, REASON_MAX_LEN - 1);
+  ptr = writeU8(ptr, rlen);
+  memcpy(ptr, triggerReason, rlen);
+  ptr += rlen;
+
+  int dataStart = (peakWriteIdx - actualPre + CB_SIZE) % CB_SIZE;
+  for (int i = 0; i < totalSend; i++) {
+    const Sample& s = circBuf[(dataStart + i) % CB_SIZE];
+    ptr = writeI16BE(ptr, floatToI16(s.ax,   SCALE_ACC));
+    ptr = writeI16BE(ptr, floatToI16(s.ay,   SCALE_ACC));
+    ptr = writeI16BE(ptr, floatToI16(s.az,   SCALE_ACC));
+    ptr = writeI16BE(ptr, floatToI16(s.gx,   SCALE_GYRO));
+    ptr = writeI16BE(ptr, floatToI16(s.gy,   SCALE_GYRO));
+    ptr = writeI16BE(ptr, floatToI16(s.gz,   SCALE_GYRO));
+    ptr = writeI16BE(ptr, floatToI16(s.mag,  SCALE_MAG));
+    ptr = writeI16BE(ptr, floatToI16(s.jerk, SCALE_JERK));
+  }
+
+  size_t sz = ptr - binaryBuf;
+  if (sz > BINARY_BUF_SIZE) {
+    Serial.printf("[AI] BUFFER OVERFLOW! sz=%d\n", sz);
+    return;
+  }
+
+  Serial.printf("[AI] Binary: %d bytes | %d pre + %d post\n", sz, actualPre, actualPost);
+  Serial.printf("[AI] Peak G: %.2fg | Reason: %s\n", transitionPeakG, triggerReason);
+
+  if (mqttClient.connected()) {
+    bool ok = mqttClient.publish(TOPIC_FALL_RAW, binaryBuf, sz, false);
+    Serial.printf("[AI] Publish %s!\n", ok ? "OK" : "FAIL");
+  } else {
+    Serial.println("[AI] MQTT ngat ket noi!");
+  }
 }
 
 // ============================================================
