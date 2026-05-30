@@ -880,7 +880,91 @@ void sendFallBinary() {
 //  GỬI BATCH SpO2 — dung spo2ReadIdx rieng
 // ============================================================
 void sendSensorWindow() {
-  // Implemented after the PPG quality gate is ready.
+  static unsigned long lastWaitLog = 0;
+
+  if (spo2Count < SPO2_WINDOW_SIZE) {
+    if (millis() - lastWaitLog >= 1000) {
+      lastWaitLog = millis();
+      Serial.printf("[SPO2] Chua du mau: count=%d/%d new=%d/%d MQTT=%s\n",
+                    spo2Count,
+                    SPO2_WINDOW_SIZE,
+                    spo2NewSamples,
+                    SPO2_STEP_SIZE,
+                    mqttClient.connected() ? "OK" : "NO");
+    }
+    return;
+  }
+
+  if (spo2NewSamples < SPO2_STEP_SIZE) {
+    return;
+  }
+
+  PPGQuality q;
+  bool goodSignal = checkPPGQuality(q);
+
+if (!goodSignal) {
+  Serial.printf("[SPO2] Quality xau, khong gui MQTT: %s\n", q.reason);
+  spo2NewSamples = 0;
+  return;
+}
+
+  char* ptr = jsonBuf;
+  char* endBuf = jsonBuf + JSON_BUF_SIZE - 256;
+
+ptr += sprintf(ptr,
+  "{\"type\":\"ppg_window\",\"fs\":100,\"window_size\":%d,\"step_size\":%d,\"temp\":%.2f,"
+  "\"quality\":{\"status\":\"%s\",\"valid\":%s,\"ir_mean\":%.0f,\"red_mean\":%.0f,"
+  "\"ir_p2p\":%.0f,\"red_p2p\":%.0f,\"ir_acdc\":%.5f,\"red_acdc\":%.5f,"
+  "\"max_jerk\":%.2f,\"bad_motion_rate\":%.3f},\"data\":[",
+    SPO2_WINDOW_SIZE,
+    SPO2_STEP_SIZE,
+    temperature,
+    q.reason,
+    goodSignal ? "true" : "false",
+    q.irMean,
+    q.redMean,
+    q.irP2P,
+    q.redP2P,
+    q.irACDC,
+    q.redACDC
+  );
+
+  for (int i = 0; i < SPO2_WINDOW_SIZE; i++) {
+    if (ptr >= endBuf) {
+      Serial.println("[SPO2] JSON buffer gan day, dung ghi mau");
+      break;
+    }
+
+    const Sample& s = spo2Buf[spo2Index(i)];
+
+    ptr += sprintf(ptr,
+      (i < SPO2_WINDOW_SIZE - 1)
+        ? "{\"t\":%lu,\"ir\":%lu,\"red\":%lu},"
+        : "{\"t\":%lu,\"ir\":%lu,\"red\":%lu}",
+      s.ts,
+      (unsigned long)s.ir,
+      (unsigned long)s.red
+    );
+  }
+
+  ptr += sprintf(ptr, "]}");
+
+  int payloadSize = ptr - jsonBuf;
+
+  if (!mqttClient.connected()) {
+    Serial.println("[SPO2] MQTT chua ket noi, khong gui duoc");
+    return;
+  }
+
+  Serial.printf("[SPO2] Dang gui MQTT topic=%s size=%d bytes\n", TOPIC_SENSOR, payloadSize);
+
+  bool ok = mqttClient.publish(TOPIC_SENSOR, (uint8_t*)jsonBuf, payloadSize, false);
+
+  Serial.printf("[SPO2] MQTT publish: %s\n", ok ? "OK" : "FAIL");
+
+  if (ok) {
+    spo2NewSamples = 0;
+  }
 }
 // ============================================================
 //  STATE MACHINE
