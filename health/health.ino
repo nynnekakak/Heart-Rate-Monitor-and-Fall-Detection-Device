@@ -972,7 +972,216 @@ ptr += sprintf(ptr,
 //  Coi chi keu khi nhan lenh tu server (device/command)
 // ============================================================
 void updateStateMachine(float totalG, float az, unsigned long now) {
-  // Implemented after the fall scoring pipeline is in place.
+  float deltaG = fabsf(totalG - baselineG);
+
+  switch (currentState) {
+
+    // ── STABLE ───────────────────────────────────────────────
+    case STATE_STABLE: {
+      if (totalG < 0.5f) {
+        freeFallDetected = true;
+        freeFallTime     = now;
+      }
+
+      if (now - windowStart > DELTA_G_WINDOW_MS) {
+        peakGInWindow = totalG;
+        maxDeltaG     = deltaG;
+        windowStart   = now;
+      } else {
+        if (totalG > peakGInWindow) {
+          peakGInWindow = totalG;
+          peakWriteIdx  = (writeIdx - 1 + CB_SIZE) % CB_SIZE;
+        }
+        if (deltaG > maxDeltaG) maxDeltaG = deltaG;
+      }
+
+      // Te cung -> CONFIRMING
+      if (peakGInWindow > PEAK_G_INSTANT) {
+        transitionPeakG  = peakGInWindow;
+        transitionDeltaG = maxDeltaG;
+        snprintf(triggerReason, sizeof(triggerReason),
+                 "hard_fall_peak_%.1fg", peakGInWindow);
+        Serial.printf("[FSM] Te cung! Peak=%.2fg -> CONFIRMING.\n", peakGInWindow);
+        currentState   = STATE_CONFIRMING;
+        stateEnteredMs = now;
+        peakGInWindow  = 0; maxDeltaG = 0; windowStart = now;
+        break;
+      }
+
+      // Bien dong vua -> TRANSITION
+      if (maxDeltaG > DELTA_G_THRESHOLD || (freeFallDetected && peakGInWindow > 1.5f)) {
+        transitionPeakG  = peakGInWindow;
+        transitionDeltaG = maxDeltaG;
+        snprintf(triggerReason, sizeof(triggerReason),
+                 freeFallDetected ? "freefall_impact" : "transition_delta_%.1fg",
+                 maxDeltaG);
+        currentState   = STATE_TRANSITION;
+        stateEnteredMs = now;
+        peakGInWindow  = 0; maxDeltaG = 0; windowStart = now;
+      }
+
+      if (freeFallDetected && (now - freeFallTime > 1000)) freeFallDetected = false;
+      break;
+    }
+
+    // ── TRANSITION ───────────────────────────────────────────
+    case STATE_TRANSITION: {
+      if (totalG > transitionPeakG) {
+        transitionPeakG = totalG;
+        peakWriteIdx    = (writeIdx - 1 + CB_SIZE) % CB_SIZE;
+      }
+      if (now - stateEnteredMs < CONFIRM_WAIT_MS) break;
+
+      float azAbs = fabsf(az);
+      Serial.printf("[FSM] Het TRANSITION. |az|=%.2f peakG=%.2f\n", azAbs, transitionPeakG);
+
+float maxGyroRecent = 0.0f;
+float minAzRecent = 10.0f;
+float maxThetaRecent = 0.0f;
+float minThetaRecent = 999.0f;
+
+const int CHECK_BACK = 35; // 350ms gần nhất
+
+for (int i = 0; i < CHECK_BACK; i++) {
+  int idx = (writeIdx - 1 - i + CB_SIZE) % CB_SIZE;
+  const Sample& s = circBuf[idx];
+
+  float gmag = sqrtf(s.gx * s.gx + s.gy * s.gy + s.gz * s.gz);
+  if (gmag > maxGyroRecent) maxGyroRecent = gmag;
+
+  float azA = fabsf(s.az);
+  if (azA < minAzRecent) minAzRecent = azA;
+
+  if (s.theta > maxThetaRecent) maxThetaRecent = s.theta;
+  if (s.theta < minThetaRecent) minThetaRecent = s.theta;
+}
+
+float thetaSwingRecent = maxThetaRecent - minThetaRecent;
+bool uprightAfter =
+  azAbs > 0.70f &&
+  minAzRecent > 0.60f;
+
+bool stairLike =
+  transitionPeakG >= 1.15f &&
+  transitionPeakG <= 2.4f &&
+  maxGyroRecent < 220.0f &&
+  thetaSwingRecent < 30.0f &&
+  uprightAfter &&
+  !freeFallDetected;
+
+bool stepUpDownLike =
+  transitionPeakG >= 1.25f &&
+  transitionPeakG <= 2.6f &&
+  maxGyroRecent < 260.0f &&
+  thetaSwingRecent < 35.0f &&
+  uprightAfter &&
+  !freeFallDetected;
+
+bool jumpLandingLike =
+  transitionPeakG >= 1.8f &&
+  transitionPeakG <= 3.4f &&
+  maxGyroRecent < 300.0f &&
+  thetaSwingRecent < 30.0f &&
+  uprightAfter &&
+  !freeFallDetected;
+if (stairLike || stepUpDownLike || jumpLandingLike) {
+  Serial.printf("[FSM] ADL reject: peak=%.2f |az|=%.2f minAz=%.2f maxGyro=%.1f thetaSwing=%.1f stair=%d step=%d landing=%d -> STABLE.\n",
+                transitionPeakG,
+                azAbs,
+                minAzRecent,
+                maxGyroRecent,
+                thetaSwingRecent,
+                stairLike,
+                stepUpDownLike,
+                jumpLandingLike);
+
+  currentState = STATE_STABLE;
+  memset(triggerReason, 0, sizeof(triggerReason));
+  break;
+}
+bool postureMaybeFall =
+  azAbs < 0.60f ||
+  minAzRecent < 0.55f ||
+  thetaSwingRecent >= 40.0f;
+
+bool bodyGNormal = totalG < 1.35f;
+
+bool strongImpact = transitionPeakG >= 2.4f;
+bool mediumImpact = transitionPeakG >= 1.75f;
+bool rotateStrong = maxGyroRecent >= 130.0f;
+
+bool strongImpactFall =
+  strongImpact &&
+  (
+    azAbs < 0.60f ||
+    minAzRecent < 0.55f ||
+    thetaSwingRecent >= 40.0f ||
+    freeFallDetected
+  );
+bool chairCandidate =
+  transitionPeakG >= 1.8f &&
+  maxGyroRecent >= 180.0f &&
+  thetaSwingRecent >= 35.0f &&
+  minAzRecent < 0.60f &&
+  azAbs < 0.65f;
+
+bool slowFallCandidate =
+  transitionPeakG >= 1.35f &&
+  transitionPeakG < 2.2f &&
+  thetaSwingRecent >= 60.0f &&
+  maxGyroRecent >= 50.0f &&
+  maxGyroRecent <= 200.0f &&
+  minAzRecent < 0.55f &&
+  azAbs < 0.55f;
+
+if (
+  strongImpactFall ||
+  (mediumImpact && postureMaybeFall && bodyGNormal && rotateStrong) ||
+  chairCandidate ||
+  slowFallCandidate
+) {
+ snprintf(triggerReason, sizeof(triggerReason),
+         "suspected_fall_peak%.2f_az%.2f_maxGyro%.1f_thetaSwing%.1f",
+         transitionPeakG, azAbs, maxGyroRecent, thetaSwingRecent);
+
+Serial.printf("[FSM] Nghi te! peak=%.2f |az|=%.2f maxGyro=%.1f thetaSwing=%.1f -> CONFIRMING.\n",
+              transitionPeakG, azAbs, maxGyroRecent, thetaSwingRecent);
+
+  currentState   = STATE_CONFIRMING;
+  stateEnteredMs = now;
+} else {
+  Serial.printf("[FSM] ADL binh thuong |az|=%.2f peak=%.2f maxGyro=%.1f thetaSwing=%.1f -> STABLE.\n",
+                azAbs, transitionPeakG, maxGyroRecent, thetaSwingRecent);
+
+  currentState = STATE_STABLE;
+  memset(triggerReason, 0, sizeof(triggerReason));
+}
+      break;
+    }
+
+    // ── CONFIRMING ───────────────────────────────────────────
+    case STATE_CONFIRMING: {
+      if (now - lastFallAlert < FALL_COOLDOWN_MS) {
+        Serial.println("[FSM] Cooldown chua het -> bo qua.");
+        currentState = STATE_STABLE;
+        break;
+      }
+
+      triggerTime   = now;
+
+      postSampleCount = 0;
+      currentState    = STATE_POSTCAPTURE;
+      stateEnteredMs  = now;
+      Serial.printf("[FSM] Da gui alert. Thu them %d mau post-peak...\n", POST_SAMPLES);
+      break;
+    }
+
+    // ── POSTCAPTURE ──────────────────────────────────────────
+    case STATE_POSTCAPTURE: {
+      // Xu ly trong loop()
+      break;
+    }
+  }
 }
 
 // ============================================================
