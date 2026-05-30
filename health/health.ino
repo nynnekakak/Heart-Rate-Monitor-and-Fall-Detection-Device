@@ -256,20 +256,109 @@ bool checkPPGQuality(PPGQuality& q);
 void sendSensorWindow();
 
 void resetSpo2Window() {
-  // Implemented in the PPG window commit.
+  spo2WriteIdx = 0;
+  spo2Count = 0;
+  spo2NewSamples = 0;
 }
 
 void pushSpo2Sample(const Sample& s) {
-  // Implemented in the PPG window commit.
+  spo2Buf[spo2WriteIdx] = s;
+  spo2WriteIdx = (spo2WriteIdx + 1) % SPO2_WINDOW_SIZE;
+
+  if (spo2Count < SPO2_WINDOW_SIZE) {
+    spo2Count++;
+  }
+
+  spo2NewSamples++;
 }
 
 int spo2Index(int logicalIndex) {
-  return 0;
+  int start = (spo2WriteIdx - spo2Count + SPO2_WINDOW_SIZE) % SPO2_WINDOW_SIZE;
+  return (start + logicalIndex) % SPO2_WINDOW_SIZE;
 }
 
 bool checkPPGQuality(PPGQuality& q) {
-  strcpy(q.reason, "PPG_PENDING");
+  memset(&q, 0, sizeof(PPGQuality));
+
+  if (spo2Count < SPO2_WINDOW_SIZE) {
+    strcpy(q.reason, "NOT_ENOUGH_WINDOW");
+    return false;
+  }
+
+  uint32_t irMin = 0xFFFFFFFF;
+  uint32_t irMax = 0;
+  uint32_t redMin = 0xFFFFFFFF;
+  uint32_t redMax = 0;
+
+  double irSum = 0;
+  double redSum = 0;
+
+ float maxJerk = 0;
+int badMotionCount = 0;
+
+for (int i = 0; i < SPO2_WINDOW_SIZE; i++) {
+  const Sample& s = spo2Buf[spo2Index(i)];
+
+  irSum += s.ir;
+  redSum += s.red;
+
+  if (s.ir < irMin) irMin = s.ir;
+  if (s.ir > irMax) irMax = s.ir;
+  if (s.red < redMin) redMin = s.red;
+  if (s.red > redMax) redMax = s.red;
+
+  if (s.jerk > maxJerk) maxJerk = s.jerk;
+
+  if (s.jerk > SPO2_MAX_JERK_SAMPLE) {
+    badMotionCount++;
+  }
+}
+
+  q.irMean = irSum / SPO2_WINDOW_SIZE;
+  q.redMean = redSum / SPO2_WINDOW_SIZE;
+  q.irP2P = irMax - irMin;
+  q.redP2P = redMax - redMin;
+  q.irACDC = q.irP2P / q.irMean;
+  q.redACDC = q.redP2P / q.redMean;
+q.maxJerk = maxJerk;
+q.badMotionRate = (float)badMotionCount / SPO2_WINDOW_SIZE;
+
+  if (q.irMean < SPO2_MIN_IR) {
+    strcpy(q.reason, "LOW_IR_NO_FINGER");
+    return false;
+  }
+
+  if (q.redMean < SPO2_MIN_RED) {
+    strcpy(q.reason, "LOW_RED_NO_FINGER");
+    return false;
+  }
+
+  if (q.irP2P < SPO2_MIN_IR_P2P) {
+    strcpy(q.reason, "LOW_IR_AC_SIGNAL");
+    return false;
+  }
+
+  if (q.redP2P < SPO2_MIN_RED_P2P) {
+    strcpy(q.reason, "LOW_RED_AC_SIGNAL");
+    return false;
+  }
+
+  if (q.irACDC < SPO2_MIN_ACDC || q.redACDC < SPO2_MIN_ACDC) {
+    strcpy(q.reason, "ACDC_TOO_LOW");
+    return false;
+  }
+
+  if (q.irACDC > SPO2_MAX_ACDC || q.redACDC > SPO2_MAX_ACDC) {
+    strcpy(q.reason, "ACDC_TOO_HIGH_NOISY");
+    return false;
+  }
+  if (q.badMotionRate > SPO2_MAX_BAD_MOTION_RATE) {
+  strcpy(q.reason, "TOO_MUCH_MOTION");
   return false;
+}
+  strcpy(q.reason, "GOOD");
+  q.ok = true;
+  return true;
 }
 // ============================================================
 //  BASELINE G (EMA)
