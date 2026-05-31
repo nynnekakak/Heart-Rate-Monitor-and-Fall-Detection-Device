@@ -40,41 +40,9 @@ class _DashboardShellV2State extends State<DashboardShellV2> {
           _selectedIndex = 1;
         });
       }
-      _showFallDialog();
       return;
     }
     _lastAlertCount = currentCount;
-  }
-
-  Future<void> _showFallDialog() async {
-    if (!mounted) {
-      return;
-    }
-
-    await showDialog<void>(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          backgroundColor: PulseyColors.card,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          title: const Text(
-            '⚠️ Cảnh báo té ngã',
-            style: TextStyle(color: PulseyColors.white),
-          ),
-          content: const Text(
-            'Thiết bị vừa gửi cảnh báo té ngã. Hãy kiểm tra người dùng ngay.',
-            style: TextStyle(color: PulseyColors.muted),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Đã hiểu'),
-            ),
-          ],
-        );
-      },
-    );
   }
 
   @override

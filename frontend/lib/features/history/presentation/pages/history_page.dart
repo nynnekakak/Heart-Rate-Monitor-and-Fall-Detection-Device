@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -5,51 +7,68 @@ import 'package:provider/provider.dart';
 import '../../../health_monitoring/presentation/cubit/health_data_controller.dart';
 import '../../../../../shared/widgets/pulsey_ui.dart';
 
-class HistoryPage extends StatelessWidget {
+enum _HistoryTab { week, month, year }
+
+class HistoryPage extends StatefulWidget {
   const HistoryPage({super.key});
+
+  @override
+  State<HistoryPage> createState() => _HistoryPageState();
+}
+
+class _HistoryPageState extends State<HistoryPage> {
+  _HistoryTab _activeTab = _HistoryTab.week;
 
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<HealthDataController>();
-    final dailyAverage = controller.dailyAverageBpm;
+    final viewModel = _buildViewModel(controller);
 
     return PulseyBackground(
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 20),
         children: [
           const Text(
-            'Lịch sử theo dõi',
+            'Lịch sử dữ liệu',
             style: TextStyle(
               color: PulseyColors.white,
               fontSize: 28,
               fontWeight: FontWeight.w900,
             ),
           ),
+          const SizedBox(height: 8),
+          const Text(
+            'Theo dõi nhịp tim và sức khỏe của bạn.',
+            style: TextStyle(
+              color: PulseyColors.muted,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 16),
+          _HistoryRangeSegment(
+            activeTab: _activeTab,
+            onChanged: (tab) => setState(() => _activeTab = tab),
+          ),
+          const SizedBox(height: 14),
+          _HistoryAverageCard(value: viewModel.averageBpmLabel),
           const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
-                child: _StatCard(
-                  label: 'BPM TB',
-                  value: controller.samples.isEmpty
-                      ? '--'
-                      : controller.averageBpm.toStringAsFixed(1),
+                child: _HistoryStatCard(
+                  label: 'CAO NHẤT',
+                  value: viewModel.maxBpmLabel,
+                  accent: const Color(0xFFE42B3A),
+                  icon: Icons.trending_up,
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: _StatCard(
-                  label: 'BPM max',
-                  value: controller.maxBpm == 0 ? '--' : '${controller.maxBpm}',
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _StatCard(
-                  label: 'SpO2 TB',
-                  value: controller.samples.isEmpty
-                      ? '--'
-                      : '${controller.averageSpo2.toStringAsFixed(1)}%',
+                child: _HistoryStatCard(
+                  label: 'THẤP NHẤT',
+                  value: viewModel.minBpmLabel,
+                  accent: const Color(0xFF3C5CF0),
+                  icon: Icons.trending_down,
                 ),
               ),
             ],
@@ -59,59 +78,51 @@ class HistoryPage extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'BPM trung bình theo ngày',
-                  style: TextStyle(
-                    color: PulseyColors.white,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 18,
+                Padding(
+                  padding: const EdgeInsets.only(left: 12, top: 12),
+                  child: Text(
+                    viewModel.chartTitle,
+                    style: const TextStyle(
+                      color: PulseyColors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 16,
+                    ),
                   ),
                 ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Thống kê dao động nhịp tim qua từng ngày',
-                  style: TextStyle(
-                    color: PulseyColors.muted,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                BpmLineChart(values: dailyAverage, height: 160),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          PulseyCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Biểu đồ nhiệt độ trung bình',
-                  style: TextStyle(
-                    color: PulseyColors.white,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 18,
-                  ),
-                ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 SizedBox(
-                  height: 120,
-                  child: _TempBarChart(samples: controller.samples),
+                  height: 220,
+                  child: _HistoryLabeledLineChart(
+                    values: viewModel.chartValues,
+                    labels: viewModel.chartLabels,
+                  ),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 16),
-          const Text(
-            'Các lần đo gần đây',
-            style: TextStyle(
-              color: PulseyColors.white,
-              fontWeight: FontWeight.w800,
-              fontSize: 18,
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                viewModel.detailSectionTitle,
+                style: const TextStyle(
+                  color: PulseyColors.white,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16,
+                ),
+              ),
+              const Text(
+                'XEM TẤT CẢ',
+                style: TextStyle(
+                  color: Color(0xFFE93A50),
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 10),
-          if (controller.samples.isEmpty)
+          if (viewModel.details.isEmpty)
             const PulseyCard(
               child: Text(
                 'Chưa có dữ liệu. Hãy gửi dữ liệu từ server để bắt đầu theo dõi.',
@@ -122,70 +133,593 @@ class HistoryPage extends StatelessWidget {
               ),
             )
           else
-            ...controller.samples.reversed.take(25).map(
-                  (sample) => Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: PulseyCard(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 12),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            formatDateTime(sample.time),
-                            style: const TextStyle(
-                              color: PulseyColors.muted,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Text(
-                            '${sample.bpm} BPM • ${sample.spo2}% • ${sample.temperature.toStringAsFixed(1)}°C',
-                            style: const TextStyle(
-                              color: PulseyColors.white,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+            ...viewModel.details.map(
+              (item) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: _HistoryDetailCard(item: item),
+              ),
+            ),
         ],
       ),
     );
   }
+
+  _HistoryViewModel _buildViewModel(HealthDataController controller) {
+    final now = DateTime.now();
+    final periodSamples = _samplesByTab(controller.samples, now, _activeTab);
+    final chartData = _chartDataByTab(periodSamples, now, _activeTab);
+
+    final average = periodSamples.isEmpty
+        ? 0.0
+        : periodSamples.map((sample) => sample.bpm).reduce((a, b) => a + b) /
+            periodSamples.length;
+    final max = periodSamples.isEmpty
+        ? 0
+        : periodSamples.map((sample) => sample.bpm).reduce(math.max);
+    final min = periodSamples.isEmpty
+        ? 0
+        : periodSamples.map((sample) => sample.bpm).reduce(math.min);
+
+    return _HistoryViewModel(
+      averageBpmLabel:
+          periodSamples.isEmpty ? '--' : average.toStringAsFixed(0),
+      maxBpmLabel: periodSamples.isEmpty ? '--' : '$max',
+      minBpmLabel: periodSamples.isEmpty ? '--' : '$min',
+      chartTitle: _chartTitleByTab(_activeTab),
+      chartValues: chartData.values,
+      chartLabels: chartData.labels,
+      detailSectionTitle: _detailTitleByTab(_activeTab),
+      details: _detailItemsByTab(periodSamples, now, _activeTab),
+    );
+  }
+
+  List<HealthSample> _samplesByTab(
+    List<HealthSample> all,
+    DateTime now,
+    _HistoryTab tab,
+  ) {
+    if (all.isEmpty) {
+      return const <HealthSample>[];
+    }
+
+    final start = switch (tab) {
+      _HistoryTab.week => DateTime(now.year, now.month, now.day)
+          .subtract(const Duration(days: 6)),
+      _HistoryTab.month => DateTime(now.year, now.month, now.day)
+          .subtract(const Duration(days: 29)),
+      _HistoryTab.year => DateTime(now.year - 1, now.month, now.day),
+    };
+
+    return all.where((sample) => !sample.time.isBefore(start)).toList();
+  }
+
+  _HistoryChartData _chartDataByTab(
+    List<HealthSample> samples,
+    DateTime now,
+    _HistoryTab tab,
+  ) {
+    return switch (tab) {
+      _HistoryTab.week => _buildWeeklyChart(samples, now),
+      _HistoryTab.month => _buildMonthlyChart(samples, now),
+      _HistoryTab.year => _buildYearlyChart(samples, now),
+    };
+  }
+
+  _HistoryChartData _buildWeeklyChart(
+      List<HealthSample> samples, DateTime now) {
+    final baseDate = DateTime(now.year, now.month, now.day);
+    final labels = <String>[];
+    final values = <double>[];
+    final dailyAgg = _aggregateByDay(samples);
+
+    for (var offset = 6; offset >= 0; offset--) {
+      final day = baseDate.subtract(Duration(days: offset));
+      final key = DateTime(day.year, day.month, day.day);
+      values.add(_avgFromAgg(dailyAgg[key]));
+      labels.add(_weekdayLabel(day.weekday));
+    }
+
+    return _HistoryChartData(values: values, labels: labels);
+  }
+
+  _HistoryChartData _buildMonthlyChart(
+      List<HealthSample> samples, DateTime now) {
+    final start = DateTime(now.year, now.month, now.day).subtract(
+      const Duration(days: 27),
+    );
+
+    final labels = const ['W1', 'W2', 'W3', 'W4'];
+    final values = List<double>.filled(4, 0);
+    final dailyAgg = _aggregateByDay(samples);
+
+    for (var i = 0; i < 4; i++) {
+      final bucketStart = start.add(Duration(days: i * 7));
+      final bucketEnd = bucketStart.add(const Duration(days: 7));
+      values[i] = _avgFromAgg(
+        _aggregateRange(dailyAgg, bucketStart, bucketEnd),
+      );
+    }
+
+    return _HistoryChartData(values: values, labels: labels);
+  }
+
+  _HistoryChartData _buildYearlyChart(
+    List<HealthSample> samples,
+    DateTime now,
+  ) {
+    final labels = List<String>.generate(12, (index) => 'T${index + 1}');
+    final values = List<double>.filled(12, 0);
+    final monthAgg = _aggregateByMonth(samples, now.year);
+
+    for (var month = 1; month <= 12; month++) {
+      values[month - 1] = _avgFromAgg(monthAgg[month]);
+    }
+
+    return _HistoryChartData(values: values, labels: labels);
+  }
+
+  Map<DateTime, _HistoryAggregate> _aggregateByDay(List<HealthSample> samples) {
+    final map = <DateTime, _HistoryAggregate>{};
+    for (final sample in samples) {
+      final key =
+          DateTime(sample.time.year, sample.time.month, sample.time.day);
+      map.putIfAbsent(key, _HistoryAggregate.new).add(sample.bpm.toDouble());
+    }
+    return map;
+  }
+
+  Map<int, _HistoryAggregate> _aggregateByMonth(
+    List<HealthSample> samples,
+    int year,
+  ) {
+    final map = <int, _HistoryAggregate>{};
+    for (final sample in samples) {
+      if (sample.time.year != year) {
+        continue;
+      }
+      map
+          .putIfAbsent(sample.time.month, _HistoryAggregate.new)
+          .add(sample.bpm.toDouble());
+    }
+    return map;
+  }
+
+  _HistoryAggregate _aggregateRange(
+    Map<DateTime, _HistoryAggregate> dailyAgg,
+    DateTime start,
+    DateTime end,
+  ) {
+    final agg = _HistoryAggregate();
+    var cursor = DateTime(start.year, start.month, start.day);
+    final last = DateTime(end.year, end.month, end.day);
+    while (cursor.isBefore(last)) {
+      final bucket = dailyAgg[cursor];
+      if (bucket != null) {
+        agg.merge(bucket);
+      }
+      cursor = cursor.add(const Duration(days: 1));
+    }
+    return agg;
+  }
+
+  double _avgFromAgg(_HistoryAggregate? agg) {
+    if (agg == null || agg.count == 0) {
+      return 0;
+    }
+    return agg.total / agg.count;
+  }
+
+  List<_HistoryDetailItem> _detailItemsByTab(
+    List<HealthSample> samples,
+    DateTime now,
+    _HistoryTab tab,
+  ) {
+    return switch (tab) {
+      _HistoryTab.week => _buildWeeklyDetails(samples, now),
+      _HistoryTab.month => _buildMonthlyDetails(samples, now),
+      _HistoryTab.year => _buildYearlyDetails(samples),
+    };
+  }
+
+  List<_HistoryDetailItem> _buildWeeklyDetails(
+    List<HealthSample> samples,
+    DateTime now,
+  ) {
+    return samples.reversed.take(15).map((sample) {
+      final isHigh = sample.bpm >= 100;
+      return _HistoryDetailItem(
+        title: _relativeDayLabel(sample.time, now),
+        subtitle: isHigh ? 'Cảnh báo cao (${sample.bpm} BPM)' : 'Bình thường',
+        value: '${sample.bpm}',
+        isWarning: isHigh,
+      );
+    }).toList();
+  }
+
+  List<_HistoryDetailItem> _buildMonthlyDetails(
+    List<HealthSample> samples,
+    DateTime now,
+  ) {
+    if (samples.isEmpty) {
+      return const [];
+    }
+
+    final start = DateTime(now.year, now.month, now.day).subtract(
+      const Duration(days: 27),
+    );
+
+    final items = <_HistoryDetailItem>[];
+    for (var i = 0; i < 4; i++) {
+      final bucketStart = start.add(Duration(days: i * 7));
+      final bucketEnd = bucketStart.add(const Duration(days: 7));
+      final weekItems = samples
+          .where((sample) =>
+              !sample.time.isBefore(bucketStart) &&
+              sample.time.isBefore(bucketEnd))
+          .toList();
+
+      if (weekItems.isEmpty) {
+        continue;
+      }
+
+      final avg = weekItems.map((item) => item.bpm).reduce((a, b) => a + b) /
+          weekItems.length;
+      final highCount = weekItems.where((item) => item.bpm >= 100).length;
+
+      items.add(
+        _HistoryDetailItem(
+          title: 'Tuần ${i + 1}',
+          subtitle: highCount > 0
+              ? '$highCount lần cảnh báo cao trong tuần'
+              : 'Nhịp tim ổn định',
+          value: avg.toStringAsFixed(0),
+          isWarning: highCount > 0,
+        ),
+      );
+    }
+
+    return items.reversed.toList();
+  }
+
+  List<_HistoryDetailItem> _buildYearlyDetails(List<HealthSample> samples) {
+    if (samples.isEmpty) {
+      return const [];
+    }
+
+    final items = <_HistoryDetailItem>[];
+    for (var month = 1; month <= 12; month++) {
+      final monthItems =
+          samples.where((sample) => sample.time.month == month).toList();
+      if (monthItems.isEmpty) {
+        continue;
+      }
+
+      final avg = monthItems.map((item) => item.bpm).reduce((a, b) => a + b) /
+          monthItems.length;
+      final max = monthItems.map((item) => item.bpm).reduce(math.max);
+
+      items.add(
+        _HistoryDetailItem(
+          title: 'Tháng $month',
+          subtitle:
+              max >= 100 ? 'Có nhịp tim cao, cần theo dõi' : 'Dữ liệu ổn định',
+          value: avg.toStringAsFixed(0),
+          isWarning: max >= 100,
+        ),
+      );
+    }
+
+    return items.reversed.toList();
+  }
+
+  String _chartTitleByTab(_HistoryTab tab) {
+    return switch (tab) {
+      _HistoryTab.week => 'Biểu đồ nhịp tim (7 ngày)',
+      _HistoryTab.month => 'Biểu đồ nhịp tim (4 tuần)',
+      _HistoryTab.year => 'Biểu đồ nhịp tim (12 tháng)',
+    };
+  }
+
+  String _detailTitleByTab(_HistoryTab tab) {
+    return switch (tab) {
+      _HistoryTab.week => 'Chi tiết hàng ngày',
+      _HistoryTab.month => 'Chi tiết hàng tuần',
+      _HistoryTab.year => 'Chi tiết hàng tháng',
+    };
+  }
+
+  String _relativeDayLabel(DateTime date, DateTime now) {
+    final dateOnly = DateTime(date.year, date.month, date.day);
+    final nowOnly = DateTime(now.year, now.month, now.day);
+    final diff = nowOnly.difference(dateOnly).inDays;
+
+    if (diff == 0) {
+      return 'Hôm nay';
+    }
+    if (diff == 1) {
+      return 'Hôm qua';
+    }
+    return _weekdayText(date.weekday);
+  }
+
+  String _weekdayLabel(int weekday) {
+    switch (weekday) {
+      case DateTime.monday:
+        return 'T2';
+      case DateTime.tuesday:
+        return 'T3';
+      case DateTime.wednesday:
+        return 'T4';
+      case DateTime.thursday:
+        return 'T5';
+      case DateTime.friday:
+        return 'T6';
+      case DateTime.saturday:
+        return 'T7';
+      default:
+        return 'CN';
+    }
+  }
+
+  String _weekdayText(int weekday) {
+    switch (weekday) {
+      case DateTime.monday:
+        return 'Thứ Hai';
+      case DateTime.tuesday:
+        return 'Thứ Ba';
+      case DateTime.wednesday:
+        return 'Thứ Tư';
+      case DateTime.thursday:
+        return 'Thứ Năm';
+      case DateTime.friday:
+        return 'Thứ Sáu';
+      case DateTime.saturday:
+        return 'Thứ Bảy';
+      default:
+        return 'Chủ Nhật';
+    }
+  }
 }
 
-class _StatCard extends StatelessWidget {
-  const _StatCard({required this.label, required this.value});
+class _HistoryRangeSegment extends StatelessWidget {
+  const _HistoryRangeSegment({
+    required this.activeTab,
+    required this.onChanged,
+  });
 
-  final String label;
-  final String value;
+  final _HistoryTab activeTab;
+  final ValueChanged<_HistoryTab> onChanged;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+      padding: const EdgeInsets.symmetric(vertical: 8),
       decoration: BoxDecoration(
         color: PulseyColors.cardSoft,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(999),
       ),
-      child: Column(
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          Text(
+          _HistoryRangeChip(
+            label: 'Tuần',
+            active: activeTab == _HistoryTab.week,
+            onTap: () => onChanged(_HistoryTab.week),
+          ),
+          _HistoryRangeChip(
+            label: 'Tháng',
+            active: activeTab == _HistoryTab.month,
+            onTap: () => onChanged(_HistoryTab.month),
+          ),
+          _HistoryRangeChip(
+            label: 'Năm',
+            active: activeTab == _HistoryTab.year,
+            onTap: () => onChanged(_HistoryTab.year),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HistoryRangeChip extends StatelessWidget {
+  const _HistoryRangeChip({
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Ink(
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
+          decoration: BoxDecoration(
+            color: active ? Colors.white : Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
+            boxShadow: active
+                ? const [
+                    BoxShadow(
+                      color: Color(0x12000000),
+                      blurRadius: 8,
+                      offset: Offset(0, 2),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Text(
             label,
-            style: const TextStyle(
-              color: PulseyColors.muted,
-              fontWeight: FontWeight.w700,
+            style: TextStyle(
+              color: active ? const Color(0xFFC91C39) : const Color(0xFF4F2F34),
+              fontWeight: FontWeight.w800,
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            value,
-            style: const TextStyle(
-              color: PulseyColors.white,
-              fontWeight: FontWeight.w900,
-              fontSize: 20,
+        ),
+      ),
+    );
+  }
+}
+
+class _HistoryAverageCard extends StatelessWidget {
+  const _HistoryAverageCard({required this.value});
+
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return PulseyCard(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'NHỊP TIM TRUNG BÌNH',
+                    style: TextStyle(
+                      color: PulseyColors.muted,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        value,
+                        style: const TextStyle(
+                          color: PulseyColors.white,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 58,
+                          height: 0.9,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 6),
+                        child: Text(
+                          'BPM',
+                          style: TextStyle(
+                            color: Color(0xFF5A3A3F),
+                            fontWeight: FontWeight.w700,
+                            fontSize: 30,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 14),
+            SizedBox(
+              width: 86,
+              height: 86,
+              child: Stack(
+                alignment: Alignment.topRight,
+                children: [
+                  Icon(
+                    Icons.favorite,
+                    size: 84,
+                    color: PulseyColors.cardSoft.withValues(alpha: 0.55),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.only(right: 10, top: 8),
+                    child: Icon(
+                      Icons.favorite,
+                      size: 30,
+                      color: Color(0xFFE694A7),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HistoryStatCard extends StatelessWidget {
+  const _HistoryStatCard({
+    required this.label,
+    required this.value,
+    required this.accent,
+    required this.icon,
+  });
+
+  final String label;
+  final String value;
+  final Color accent;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+      decoration: BoxDecoration(
+        color: PulseyColors.card,
+        borderRadius: BorderRadius.circular(18),
+        border: Border(
+          left: BorderSide(color: accent, width: 3),
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x14000000),
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 14, color: accent),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Color(0xFF4A2A2F),
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          RichText(
+            text: TextSpan(
+              children: [
+                TextSpan(
+                  text: value,
+                  style: const TextStyle(
+                    color: PulseyColors.white,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 21,
+                  ),
+                ),
+                const TextSpan(
+                  text: ' BPM',
+                  style: TextStyle(
+                    color: Color(0xFF4A2A2F),
+                    fontSize: 18,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -194,61 +728,282 @@ class _StatCard extends StatelessWidget {
   }
 }
 
-class _TempBarChart extends StatelessWidget {
-  const _TempBarChart({required this.samples});
+class _HistoryLabeledLineChart extends StatelessWidget {
+  const _HistoryLabeledLineChart({
+    required this.values,
+    required this.labels,
+  });
 
-  final List<HealthSample> samples;
+  final List<double> values;
+  final List<String> labels;
 
   @override
   Widget build(BuildContext context) {
-    final bars = (samples.isEmpty
-            ? [36.7, 36.9, 37.0, 36.8, 36.9]
-            : samples.reversed
-                .take(5)
-                .toList()
-                .reversed
-                .map((item) => item.temperature)
-                .toList())
-        .asMap()
-        .entries
-        .map(
-          (entry) => BarChartGroupData(
-            x: entry.key,
-            barRods: [
-              BarChartRodData(
-                toY: entry.value,
-                width: 18,
-                borderRadius: BorderRadius.circular(10),
-                gradient: const LinearGradient(
-                  begin: Alignment.bottomCenter,
-                  end: Alignment.topCenter,
-                  colors: [PulseyColors.amber, Color(0xFFFFD27D)],
+    final validValues = values.where((value) => value > 0).toList();
+    final fallback = validValues.isEmpty
+        ? [71.0, 73.0, 75.0, 80.0, 88.0, 84.0, 70.0]
+        : values;
+    final points = fallback
+        .map((value) =>
+            value == 0 && validValues.isNotEmpty ? validValues.first : value)
+        .toList();
+    final minY = points.reduce(math.min) - 8;
+    final maxY = points.reduce(math.max) + 8;
+
+    return LineChart(
+      LineChartData(
+        minX: 0,
+        maxX: (points.length - 1).toDouble(),
+        minY: minY,
+        maxY: maxY,
+        gridData: FlGridData(
+          show: true,
+          drawVerticalLine: false,
+          getDrawingHorizontalLine: (_) => const FlLine(
+            color: Color(0xFFECECF0),
+            strokeWidth: 1,
+          ),
+        ),
+        borderData: FlBorderData(show: false),
+        titlesData: FlTitlesData(
+          leftTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          rightTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          topTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          bottomTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              reservedSize: 30,
+              getTitlesWidget: (value, meta) {
+                final index = value.toInt();
+                if (index < 0 || index >= labels.length) {
+                  return const SizedBox.shrink();
+                }
+
+                final step = labels.length > 12
+                    ? 3
+                    : labels.length > 8
+                        ? 2
+                        : 1;
+                if (index % step != 0) {
+                  return const SizedBox.shrink();
+                }
+
+                return Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    labels[index],
+                    style: const TextStyle(
+                      color: Color(0xFF6D5C60),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+        lineTouchData: LineTouchData(
+          touchTooltipData: LineTouchTooltipData(
+            getTooltipColor: (_) => Colors.white,
+            getTooltipItems: (spots) => spots
+                .map(
+                  (spot) => LineTooltipItem(
+                    '${spot.y.toStringAsFixed(0)} BPM',
+                    const TextStyle(
+                      color: Color(0xFF1D1D1F),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                )
+                .toList(),
+          ),
+        ),
+        lineBarsData: [
+          LineChartBarData(
+            spots: points
+                .asMap()
+                .entries
+                .map((entry) => FlSpot(entry.key.toDouble(), entry.value))
+                .toList(),
+            isCurved: true,
+            color: const Color(0xFFE02445),
+            barWidth: 3,
+            isStrokeCapRound: true,
+            dotData: FlDotData(
+              show: true,
+              getDotPainter: (spot, percent, bar, index) => FlDotCirclePainter(
+                radius: index == points.length - 1 ? 4 : 3,
+                color: const Color(0xFFE02445),
+                strokeWidth: 0,
+              ),
+            ),
+            belowBarData: BarAreaData(
+              show: true,
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0x40E02445), Color(0x00E02445)],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HistoryDetailCard extends StatelessWidget {
+  const _HistoryDetailCard({required this.item});
+
+  final _HistoryDetailItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final iconBg =
+        item.isWarning ? const Color(0xFFFFECEE) : const Color(0xFFEFF9F1);
+    final iconColor =
+        item.isWarning ? const Color(0xFFE73A47) : const Color(0xFF168041);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: PulseyColors.card,
+        borderRadius: BorderRadius.circular(16),
+        border:
+            item.isWarning ? Border.all(color: const Color(0xFFF6C6CD)) : null,
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x14000000),
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: iconBg,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(
+              item.isWarning ? Icons.warning_rounded : Icons.check_circle,
+              color: iconColor,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.title,
+                  style: const TextStyle(
+                    color: PulseyColors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  item.subtitle,
+                  style: TextStyle(
+                    color: iconColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                item.value,
+                style: const TextStyle(
+                  color: PulseyColors.white,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 20,
+                ),
+              ),
+              const Text(
+                'BPM',
+                style: TextStyle(
+                  color: Color(0xFF4A2A2F),
+                  fontWeight: FontWeight.w500,
+                  fontSize: 14,
                 ),
               ),
             ],
           ),
-        )
-        .toList();
-
-    return BarChart(
-      BarChartData(
-        minY: 35.5,
-        maxY: 38.5,
-        borderData: FlBorderData(show: false),
-        gridData: FlGridData(
-          drawVerticalLine: false,
-          getDrawingHorizontalLine: (_) => FlLine(
-            color: Colors.white.withValues(alpha: 0.08),
-          ),
-        ),
-        titlesData: const FlTitlesData(
-          leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-        ),
-        barGroups: bars,
+        ],
       ),
     );
+  }
+}
+
+class _HistoryViewModel {
+  const _HistoryViewModel({
+    required this.averageBpmLabel,
+    required this.maxBpmLabel,
+    required this.minBpmLabel,
+    required this.chartTitle,
+    required this.chartValues,
+    required this.chartLabels,
+    required this.detailSectionTitle,
+    required this.details,
+  });
+
+  final String averageBpmLabel;
+  final String maxBpmLabel;
+  final String minBpmLabel;
+  final String chartTitle;
+  final List<double> chartValues;
+  final List<String> chartLabels;
+  final String detailSectionTitle;
+  final List<_HistoryDetailItem> details;
+}
+
+class _HistoryChartData {
+  const _HistoryChartData({required this.values, required this.labels});
+
+  final List<double> values;
+  final List<String> labels;
+}
+
+class _HistoryDetailItem {
+  const _HistoryDetailItem({
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.isWarning,
+  });
+
+  final String title;
+  final String subtitle;
+  final String value;
+  final bool isWarning;
+}
+
+class _HistoryAggregate {
+  _HistoryAggregate();
+
+  double total = 0;
+  int count = 0;
+
+  void add(double value) {
+    total += value;
+    count += 1;
+  }
+
+  void merge(_HistoryAggregate other) {
+    total += other.total;
+    count += other.count;
   }
 }

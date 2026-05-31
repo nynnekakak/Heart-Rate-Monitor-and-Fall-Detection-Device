@@ -6,7 +6,6 @@ import 'package:vibration/vibration.dart';
 
 import '../../../health_monitoring/presentation/cubit/health_data_controller.dart';
 import '../../../../../shared/widgets/pulsey_ui.dart';
-import '../widgets/fall_alert_widgets.dart';
 
 class FallAlertPage extends StatefulWidget {
   const FallAlertPage({super.key});
@@ -146,10 +145,13 @@ class _FallAlertPageState extends State<FallAlertPage> {
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final compact = screenWidth < 420;
+    final scale = compact ? 0.84 : 0.94;
     final controller = context.watch<HealthDataController>();
     final hasActiveAlert = controller.fallDetected || _simulatedAlert;
     final spo2 = controller.spo2Display;
-    final signalPercent = (spo2.clamp(0, 100)) / 100;
+    final signalPercent = spo2.clamp(0, 100) / 100;
     final accelX = hasActiveAlert ? 0.83 : 0.12;
     final accelY = hasActiveAlert ? 10.03 : 9.68;
     final accelZ = hasActiveAlert ? -0.78 : 0.64;
@@ -166,259 +168,386 @@ class _FallAlertPageState extends State<FallAlertPage> {
 
     return Stack(
       children: [
-        Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0xFFEFF3FB), Color(0xFFE9EEF8)],
-            ),
-          ),
-          child: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
-              children: [
-                const Text(
-                  'Fall Detection Sensor',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Color(0xFF0F1C3A),
-                    fontSize: 32,
-                    fontWeight: FontWeight.w900,
+        PulseyBackground(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(14 * scale, 8, 14 * scale, 20),
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  CircleAvatar(
+                    radius: 17 * scale,
+                    backgroundColor: const Color(0xFF0D1522),
+                    child: Icon(Icons.person,
+                        color: Colors.white, size: 18 * scale),
                   ),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Advanced wearable technology for fall detection and emergency response',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Color(0xFF5B6988),
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                if (hasActiveAlert)
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 14),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFF1F2),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFFFA6AB)),
+                  Text(
+                    'Pulsey',
+                    style: TextStyle(
+                      color: Color(0xFFEA1D4A),
+                      fontSize: 22 * scale,
+                      fontWeight: FontWeight.w800,
                     ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.warning_amber_rounded,
-                          color: Color(0xFFD7373F),
+                  ),
+                  IconButton(
+                    onPressed: () {},
+                    icon: Icon(
+                      Icons.notifications,
+                      color: Color(0xFFEA1D4A),
+                      size: 22 * scale,
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(height: 10 * scale),
+              Text(
+                'Cảnh báo ngã',
+                style: TextStyle(
+                  color: const Color(0xFF141922),
+                  fontSize: compact ? 29 : 33,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              SizedBox(height: 4 * scale),
+              Text(
+                'Giám sát an toàn 24/7',
+                style: TextStyle(
+                  color: const Color(0xFF4A2F32),
+                  fontWeight: FontWeight.w500,
+                  fontSize: compact ? 16.5 : 18.5,
+                ),
+              ),
+              SizedBox(height: 12 * scale),
+              if (hasActiveAlert)
+                Container(
+                  margin: EdgeInsets.only(bottom: 12 * scale),
+                  padding: EdgeInsets.symmetric(
+                      horizontal: 12 * scale, vertical: 10 * scale),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFEFF1),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFFF7B2B8)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.warning_amber_rounded,
+                          color: Color(0xFFD62A3B)),
+                      SizedBox(width: 8 * scale),
+                      Expanded(
+                        child: Text(
+                          _alertSent
+                              ? 'Đã gửi cảnh báo đến người thân'
+                              : 'Đang chuẩn bị gửi cảnh báo khẩn cấp',
+                          style: TextStyle(
+                            color: const Color(0xFF8A2131),
+                            fontWeight: FontWeight.w700,
+                            fontSize: compact ? 12 : 13,
+                          ),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                      ),
+                      TextButton(
+                        onPressed: _dismissAlertFromUser,
+                        child: const Text('Đóng'),
+                      ),
+                    ],
+                  ),
+                ),
+              PulseyCard(
+                padding: EdgeInsets.fromLTRB(
+                    11 * scale, 11 * scale, 11 * scale, 11 * scale),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
                             children: [
                               const Text(
-                                'Fall Detected - Emergency Mode',
+                                '(•◦•)',
                                 style: TextStyle(
-                                  color: Color(0xFF901E24),
-                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFFD5142E),
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 14,
                                 ),
                               ),
-                              const SizedBox(height: 2),
-                              Text(
-                                _alertSent
-                                    ? 'Emergency contacts have been alerted'
-                                    : 'Preparing to alert emergency contacts',
-                                style: const TextStyle(
-                                  color: Color(0xFFB13D44),
-                                  fontWeight: FontWeight.w500,
+                              SizedBox(width: 6 * scale),
+                              Expanded(
+                                child: Text(
+                                  'Cảm biến đeo',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: const Color(0xFF171C25),
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: compact ? 20 : 22,
+                                  ),
                                 ),
                               ),
                             ],
                           ),
-                        ),
-                        OutlinedButton(
-                          onPressed: _dismissAlertFromUser,
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFF901E24),
-                            side: const BorderSide(color: Color(0xFFFFA6AB)),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                          ),
-                          child: const Text('Mark as Resolved'),
-                        ),
-                      ],
-                    ),
-                  ),
-                SensorStatusCard(
-                  isAlert: hasActiveAlert,
-                  signalPercent: signalPercent,
-                ),
-                const SizedBox(height: 14),
-                PulseyCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Test & Demo',
-                        style: TextStyle(
-                          color: Color(0xFF121B30),
-                          fontSize: 28 / 1.4,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 46,
-                        child: ElevatedButton.icon(
-                          onPressed: _triggerSimulatedAlert,
-                          icon: const Icon(Icons.warning_amber_rounded),
-                          label: const Text('Simulate Fall Event'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFFDE1A43),
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Last update: ${formatTimeAgo(controller.lastUpdate)}',
-                        style: const TextStyle(
-                          color: Color(0xFF72809C),
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Test the fall detection and alert system',
-                        style: TextStyle(
-                          color: Color(0xFF8A95AB),
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                PulseyCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Real-Time Sensor Data',
-                        style: TextStyle(
-                          color: Color(0xFF121B30),
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      const MetricSectionTitle(title: 'Accelerometer'),
-                      const SizedBox(height: 8),
-                      MetricBarRow(
-                        label: 'X-Axis',
-                        value: '${accelX.toStringAsFixed(2)} m/s²',
-                        percent: (accelX.abs() / 12).clamp(0, 1).toDouble(),
-                        danger: false,
-                      ),
-                      const SizedBox(height: 10),
-                      MetricBarRow(
-                        label: 'Y-Axis',
-                        value: '${accelY.toStringAsFixed(2)} m/s²',
-                        percent: (accelY.abs() / 12).clamp(0, 1).toDouble(),
-                        danger: true,
-                      ),
-                      const SizedBox(height: 10),
-                      MetricBarRow(
-                        label: 'Z-Axis',
-                        value: '${accelZ.toStringAsFixed(2)} m/s²',
-                        percent: (accelZ.abs() / 12).clamp(0, 1).toDouble(),
-                        danger: hasActiveAlert,
-                      ),
-                      const SizedBox(height: 12),
-                      const Divider(height: 1, color: Color(0xFFDDE1EA)),
-                      const SizedBox(height: 12),
-                      const MetricSectionTitle(title: 'Gyroscope'),
-                      const SizedBox(height: 8),
-                      MetricBarRow(
-                        label: 'X-Axis',
-                        value: '${gyroX.toStringAsFixed(2)} °/s',
-                        percent: (gyroX.abs() / 8).clamp(0, 1).toDouble(),
-                        danger: false,
-                      ),
-                      const SizedBox(height: 10),
-                      MetricBarRow(
-                        label: 'Y-Axis',
-                        value: '${gyroY.toStringAsFixed(2)} °/s',
-                        percent: (gyroY.abs() / 8).clamp(0, 1).toDouble(),
-                        danger: false,
-                      ),
-                      const SizedBox(height: 10),
-                      MetricBarRow(
-                        label: 'Z-Axis',
-                        value: '${gyroZ.toStringAsFixed(2)} °/s',
-                        percent: (gyroZ.abs() / 8).clamp(0, 1).toDouble(),
-                        danger: false,
-                      ),
-                      const SizedBox(height: 6),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                const Text(
-                  'Recent Alerts',
-                  style: TextStyle(
-                    color: Color(0xFF17233C),
-                    fontWeight: FontWeight.w800,
-                    fontSize: 18,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                if (controller.alerts.isEmpty)
-                  const PulseyCard(
-                    child: Text(
-                      'No active incidents in this session.',
-                      style: TextStyle(
-                        color: Color(0xFF72809C),
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  )
-                else
-                  ...controller.alerts.take(3).map(
-                        (event) => Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: PulseyCard(
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.error_outline_rounded,
-                                  color: Color(0xFFE7333D),
+                          SizedBox(height: 10 * scale),
+                          Row(
+                            children: [
+                              Icon(Icons.circle,
+                                  color: const Color(0xFF007834),
+                                  size: 10 * scale),
+                              SizedBox(width: 6 * scale),
+                              Text(
+                                'Đang theo dõi',
+                                style: TextStyle(
+                                  color: const Color(0xFF007834),
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: compact ? 17.5 : 19,
                                 ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    '${formatDateTime(event.time)}\n${event.message}',
-                                    style: const TextStyle(
-                                      color: Color(0xFF2A3550),
-                                      fontWeight: FontWeight.w600,
-                                      height: 1.32,
+                              ),
+                            ],
+                          ),
+                          SizedBox(height: 5 * scale),
+                          Text(
+                            'Kết nối Bluetooth: Ổn định',
+                            style: TextStyle(
+                              color: const Color(0xFF4B2E32),
+                              fontWeight: FontWeight.w500,
+                              fontSize: compact ? 13 : 14,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(width: 8 * scale),
+                    SizedBox(
+                      width: compact ? 74 : 82,
+                      height: compact ? 74 : 82,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          CircularProgressIndicator(
+                            value: signalPercent,
+                            strokeWidth: 7,
+                            backgroundColor: const Color(0xFFD5DED8),
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              hasActiveAlert
+                                  ? const Color(0xFFD72639)
+                                  : const Color(0xFF007834),
+                            ),
+                          ),
+                          Center(
+                            child: Text(
+                              '${(signalPercent * 100).round()}%',
+                              style: TextStyle(
+                                color: const Color(0xFF1B2028),
+                                fontWeight: FontWeight.w800,
+                                fontSize: compact ? 19 : 23,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(height: 12 * scale),
+              PulseyCard(
+                padding: EdgeInsets.fromLTRB(
+                    11 * scale, 11 * scale, 11 * scale, 11 * scale),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'KIỂM TRA & CHẨN ĐOÁN',
+                      style: TextStyle(
+                        color: const Color(0xFF4A2E31),
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.8,
+                        fontSize: compact ? 12 : 13,
+                      ),
+                    ),
+                    SizedBox(height: 12 * scale),
+                    SizedBox(
+                      width: double.infinity,
+                      height: compact ? 50 : 54,
+                      child: ElevatedButton.icon(
+                        onPressed: _triggerSimulatedAlert,
+                        icon: Icon(Icons.warning_rounded,
+                            size: compact ? 22 : 24),
+                        label: Text(
+                          'Mô phỏng sự cố ngã',
+                          style: TextStyle(
+                            fontSize: compact ? 16.5 : 18,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFE71E48),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          elevation: 0,
+                        ),
+                      ),
+                    ),
+                    SizedBox(height: 12 * scale),
+                    Text(
+                      'Sử dụng nút này để kiểm tra quy trình cảnh báo khẩn cấp tới người thân.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: const Color(0xFF4B3438),
+                        fontWeight: FontWeight.w500,
+                        fontSize: compact ? 11.5 : 12.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(height: 12 * scale),
+              PulseyCard(
+                padding: EdgeInsets.fromLTRB(
+                    11 * scale, 11 * scale, 11 * scale, 11 * scale),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'DỮ LIỆU CẢM BIẾN (THỜI GIAN THỰC)',
+                      style: TextStyle(
+                        color: const Color(0xFF3D282B),
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.8,
+                        fontSize: compact ? 12 : 13,
+                      ),
+                    ),
+                    SizedBox(height: 12 * scale),
+                    const _SensorSectionHeader(
+                      title: 'Gia tốc kế',
+                      unit: 'm/s²',
+                    ),
+                    SizedBox(height: 8 * scale),
+                    _SensorBarRow(
+                      axis: 'X',
+                      value: accelX,
+                      denominator: 12,
+                      barColor: const Color(0xFFE6234C),
+                    ),
+                    SizedBox(height: 8 * scale),
+                    _SensorBarRow(
+                      axis: 'Y',
+                      value: accelY,
+                      denominator: 12,
+                      barColor: const Color(0xFFE6234C),
+                    ),
+                    SizedBox(height: 8 * scale),
+                    _SensorBarRow(
+                      axis: 'Z',
+                      value: accelZ,
+                      denominator: 12,
+                      barColor: const Color(0xFFE6234C),
+                    ),
+                    SizedBox(height: 12 * scale),
+                    const Divider(height: 1, color: Color(0xFFDADADA)),
+                    SizedBox(height: 12 * scale),
+                    const _SensorSectionHeader(
+                      title: 'Con quay hồi chuyển',
+                      unit: 'deg/s',
+                    ),
+                    SizedBox(height: 8 * scale),
+                    _SensorBarRow(
+                      axis: 'X',
+                      value: gyroX,
+                      denominator: 8,
+                      barColor: const Color(0xFF007834),
+                    ),
+                    SizedBox(height: 8 * scale),
+                    _SensorBarRow(
+                      axis: 'Y',
+                      value: gyroY,
+                      denominator: 8,
+                      barColor: const Color(0xFF007834),
+                    ),
+                    SizedBox(height: 8 * scale),
+                    _SensorBarRow(
+                      axis: 'Z',
+                      value: gyroZ,
+                      denominator: 8,
+                      barColor: const Color(0xFF007834),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(height: 12 * scale),
+              PulseyCard(
+                padding: EdgeInsets.fromLTRB(
+                    11 * scale, 11 * scale, 11 * scale, 11 * scale),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Sự cố gần đây',
+                      style: TextStyle(
+                        color: const Color(0xFF151921),
+                        fontWeight: FontWeight.w800,
+                        fontSize: compact ? 20 : 24,
+                      ),
+                    ),
+                    SizedBox(height: 10 * scale),
+                    if (controller.alerts.isEmpty)
+                      Container(
+                        width: double.infinity,
+                        padding: EdgeInsets.symmetric(
+                            horizontal: 14 * scale, vertical: 20 * scale),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFAFAFC),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: const Color(0xFFD8D8DC),
+                            style: BorderStyle.solid,
+                          ),
+                        ),
+                        child: const Column(
+                          children: [
+                            Icon(Icons.history_toggle_off,
+                                color: Color(0xFFC6C8CE), size: 34),
+                            SizedBox(height: 6),
+                            Text(
+                              'Không có sự cố nào gần đây',
+                              style: TextStyle(
+                                color: Color(0xFF5A3A3D),
+                                fontWeight: FontWeight.w500,
+                                fontSize: 20 / 1.4,
+                                fontStyle: FontStyle.italic,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      ...controller.alerts.take(3).map(
+                            (event) => Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.error_outline_rounded,
+                                      color: Color(0xFFE7333D)),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      '${formatDateTime(event.time)}\n${event.message}',
+                                      style: const TextStyle(
+                                        color: Color(0xFF2A3550),
+                                        fontWeight: FontWeight.w600,
+                                        height: 1.32,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-              ],
-            ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
         if (hasActiveAlert && !_hideEmergencyDialog)
@@ -427,8 +556,9 @@ class _FallAlertPageState extends State<FallAlertPage> {
               color: Colors.black.withValues(alpha: 0.35),
               child: Center(
                 child: Container(
-                  margin: const EdgeInsets.all(20),
-                  padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+                  margin: EdgeInsets.all(18 * scale),
+                  padding: EdgeInsets.fromLTRB(
+                      14 * scale, 14 * scale, 14 * scale, 12 * scale),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(18),
@@ -443,33 +573,34 @@ class _FallAlertPageState extends State<FallAlertPage> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.warning_amber_rounded,
-                        size: 64,
-                        color: Color(0xFFFF404B),
+                        size: compact ? 50 : 60,
+                        color: const Color(0xFFFF404B),
                       ),
-                      const SizedBox(height: 8),
-                      const Text(
+                      SizedBox(height: 6 * scale),
+                      Text(
                         'Fall Detected!',
                         style: TextStyle(
-                          color: Color(0xFF171C2A),
-                          fontSize: 34 / 1.4,
+                          color: const Color(0xFF171C2A),
+                          fontSize: compact ? 21 : 24,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      const Text(
+                      SizedBox(height: 6 * scale),
+                      Text(
                         'A fall has been detected by your wearable sensor. Are you okay?',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: Color(0xFF79839A),
+                          color: const Color(0xFF79839A),
                           fontWeight: FontWeight.w500,
+                          fontSize: compact ? 12.5 : 13.5,
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      SizedBox(height: 10 * scale),
                       Container(
-                        width: 98,
-                        height: 98,
+                        width: compact ? 84 : 94,
+                        height: compact ? 84 : 94,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
@@ -478,23 +609,24 @@ class _FallAlertPageState extends State<FallAlertPage> {
                         ),
                         child: Text(
                           '$_remainingSeconds',
-                          style: const TextStyle(
-                            color: Color(0xFFE02635),
-                            fontSize: 42 / 1.4,
+                          style: TextStyle(
+                            color: const Color(0xFFE02635),
+                            fontSize: compact ? 24 : 29,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      const Text(
+                      SizedBox(height: 10 * scale),
+                      Text(
                         'Emergency contacts will be alerted unless you cancel.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: Color(0xFF707C95),
+                          color: const Color(0xFF707C95),
                           fontWeight: FontWeight.w500,
+                          fontSize: compact ? 12.5 : 13,
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      SizedBox(height: 12 * scale),
                       Row(
                         children: [
                           Expanded(
@@ -508,10 +640,15 @@ class _FallAlertPageState extends State<FallAlertPage> {
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                               ),
-                              child: const Text('I\'m Okay - Cancel Alert'),
+                              child: Text(
+                                'I\'m Okay - Cancel Alert',
+                                textAlign: TextAlign.center,
+                                style:
+                                    TextStyle(fontSize: compact ? 11.5 : 12.5),
+                              ),
                             ),
                           ),
-                          const SizedBox(width: 10),
+                          SizedBox(width: 8 * scale),
                           Expanded(
                             child: ElevatedButton(
                               onPressed: _sendAlertNow,
@@ -522,7 +659,11 @@ class _FallAlertPageState extends State<FallAlertPage> {
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                               ),
-                              child: const Text('Send Alert Now'),
+                              child: Text(
+                                'Send Alert Now',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(fontSize: compact ? 12 : 13),
+                              ),
                             ),
                           ),
                         ],
@@ -589,6 +730,104 @@ class _FallAlertPageState extends State<FallAlertPage> {
               ),
             ),
           ),
+      ],
+    );
+  }
+}
+
+class _SensorSectionHeader extends StatelessWidget {
+  const _SensorSectionHeader({required this.title, required this.unit});
+
+  final String title;
+  final String unit;
+
+  @override
+  Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < 420;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: const Color(0xFF151922),
+              fontWeight: FontWeight.w700,
+              fontSize: compact ? 20 / 1.4 : 22 / 1.4,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          unit,
+          style: TextStyle(
+            color: const Color(0xFF4B2F33),
+            fontWeight: FontWeight.w500,
+            fontSize: compact ? 14 : 16,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SensorBarRow extends StatelessWidget {
+  const _SensorBarRow({
+    required this.axis,
+    required this.value,
+    required this.denominator,
+    required this.barColor,
+  });
+
+  final String axis;
+  final double value;
+  final double denominator;
+  final Color barColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < 420;
+    final percent = (value.abs() / denominator).clamp(0.02, 1.0).toDouble();
+    return Row(
+      children: [
+        SizedBox(
+          width: compact ? 14 : 18,
+          child: Text(
+            axis,
+            style: TextStyle(
+              color: const Color(0xFF171B23),
+              fontWeight: FontWeight.w600,
+              fontSize: compact ? 16.5 : 18,
+            ),
+          ),
+        ),
+        SizedBox(width: compact ? 8 : 10),
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: percent,
+              minHeight: compact ? 7 : 8,
+              backgroundColor: const Color(0xFFD0D3D8),
+              valueColor: AlwaysStoppedAnimation<Color>(barColor),
+            ),
+          ),
+        ),
+        SizedBox(width: compact ? 8 : 10),
+        SizedBox(
+          width: compact ? 44 : 52,
+          child: Text(
+            value.toStringAsFixed(2),
+            textAlign: TextAlign.right,
+            style: TextStyle(
+              color: const Color(0xFF3B2327),
+              fontWeight: FontWeight.w500,
+              fontSize: compact ? 12.5 : 14,
+            ),
+          ),
+        ),
       ],
     );
   }

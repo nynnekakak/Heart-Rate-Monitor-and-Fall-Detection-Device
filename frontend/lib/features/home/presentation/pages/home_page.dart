@@ -11,305 +11,324 @@ class HomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final veryCompact = screenWidth < 360;
+    final compact = screenWidth < 420;
+    final scale = compact ? (veryCompact ? 0.78 : 0.86) : 0.94;
     final controller = context.watch<HealthDataController>();
     final bpm = controller.bpmDisplay;
     final spo2 = controller.spo2Display;
     final temp = controller.temperatureDisplay;
-    final trendValues = controller.bpmTrend.map((e) => e.toDouble()).toList();
+    final trendValues = controller.currentWeekBpmAverages;
     final averageBpmText = controller.samples.isEmpty
         ? '--'
-        : controller.averageBpm.toStringAsFixed(1);
-    final maxBpmText = trendValues.isEmpty
-        ? '--'
-        : trendValues.reduce((a, b) => a > b ? a : b).toStringAsFixed(1);
-    final minBpmText = trendValues.isEmpty
-        ? '--'
-        : trendValues.reduce((a, b) => a < b ? a : b).toStringAsFixed(1);
+        : controller.averageBpm.toStringAsFixed(0);
+    final maxBpmText =
+        controller.samples.isEmpty ? '--' : controller.maxBpm.toString();
+    final minBpmText =
+        controller.samples.isEmpty ? '--' : controller.minBpm.toString();
 
     return PulseyBackground(
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 10, 18, 22),
+        padding: EdgeInsets.fromLTRB(12 * scale, 6 * scale, 12 * scale, 16),
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Pulsey',
-                    style: TextStyle(
-                      color: PulseyColors.white,
-                      fontSize: 30,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  Text(
-                    'Heart Rate Monitor',
-                    style: TextStyle(
-                      color: PulseyColors.muted,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: PulseyColors.cardSoft,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Text(
-                  formatTimeAgo(controller.lastUpdate),
-                  style: const TextStyle(
-                    color: PulseyColors.white,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          PulseyCard(
-            child: Center(
-              child: HeartPulse(
-                bpm: bpm,
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const ResultsPage(),
-                    ),
-                  );
-                },
+          Container(
+            padding: EdgeInsets.fromLTRB(2, 2, 2, 8 * scale),
+            decoration: const BoxDecoration(
+              border: Border(
+                bottom: BorderSide(color: Color(0xFFE1E1E5)),
               ),
             ),
-          ),
-          const SizedBox(height: 14),
-          PulseyCard(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
             child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Expanded(
-                  child: _SummaryMetricColumn(
-                    value: averageBpmText,
-                    label: 'Average',
+                CircleAvatar(
+                  radius: 17 * scale,
+                  backgroundColor: const Color(0xFF0E141A),
+                  child: CircleAvatar(
+                    radius: 13 * scale,
+                    backgroundColor:
+                        const Color(0xFF27C2E8).withValues(alpha: 0.25),
+                    child: Icon(
+                      Icons.person,
+                      color: Colors.white,
+                      size: 15 * scale,
+                    ),
                   ),
                 ),
-                const SizedBox(
-                  height: 46,
-                  child: VerticalDivider(
-                    thickness: 1,
-                    color: Color(0xFFECECF0),
+                Text(
+                  'Pulsey',
+                  style: TextStyle(
+                    color: const Color(0xFFC50F3A),
+                    fontSize: 20 * scale,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
-                Expanded(
-                  child: _SummaryMetricColumn(
-                    value: maxBpmText,
-                    label: 'Maximum',
-                  ),
-                ),
-                const SizedBox(
-                  height: 46,
-                  child: VerticalDivider(
-                    thickness: 1,
-                    color: Color(0xFFECECF0),
-                  ),
-                ),
-                Expanded(
-                  child: _SummaryMetricColumn(
-                    value: minBpmText,
-                    label: 'Minimum',
+                IconButton(
+                  onPressed: () {},
+                  icon: Icon(
+                    Icons.notifications,
+                    color: Color(0xFFC50F3A),
+                    size: 20 * scale,
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 14),
+          SizedBox(height: 10 * scale),
+          PulseyCard(
+            padding: EdgeInsets.fromLTRB(
+                11 * scale, 11 * scale, 11 * scale, 12 * scale),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const ResultsPage(),
+                  ),
+                );
+              },
+              child: Column(
+                children: [
+                  Container(
+                    width: compact ? 148 : 168,
+                    height: compact ? 148 : 168,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: const Color(0xFFF9E6EC),
+                      boxShadow: [
+                        BoxShadow(
+                          color:
+                              const Color(0xFFE92E59).withValues(alpha: 0.15),
+                          blurRadius: 22,
+                          spreadRadius: 2,
+                        ),
+                      ],
+                    ),
+                    alignment: Alignment.center,
+                    child: _PulsingHeartBadge(
+                      size: compact ? 104 : 118,
+                      iconSize: compact ? 40 : 46,
+                    ),
+                  ),
+                  SizedBox(height: 10 * scale),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: RichText(
+                      text: TextSpan(
+                        children: [
+                          TextSpan(
+                            text: '$bpm',
+                            style: TextStyle(
+                              color: const Color(0xFF10141C),
+                              fontWeight: FontWeight.w900,
+                              fontSize: compact ? 44 : 50,
+                              height: 1,
+                            ),
+                          ),
+                          TextSpan(
+                            text: ' bpm',
+                            style: TextStyle(
+                              color: const Color(0xFF5B3538),
+                              fontWeight: FontWeight.w500,
+                              fontSize: compact ? 20 : 24,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: 6 * scale),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.check_circle,
+                        color: const Color(0xFF067A3F),
+                        size: compact ? 16 : 18,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Bình thường',
+                        style: TextStyle(
+                          color: const Color(0xFF067A3F),
+                          fontWeight: FontWeight.w600,
+                          fontSize: compact ? 16 : 18,
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 10 * scale),
+                  const Divider(height: 1, color: Color(0xFFE8E1E4)),
+                  SizedBox(height: 8 * scale),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _SummaryMetricColumn(
+                          value: averageBpmText,
+                          label: 'Trung bình',
+                          compact: compact,
+                        ),
+                      ),
+                      const SizedBox(
+                        height: 52,
+                        child: VerticalDivider(
+                          thickness: 1,
+                          color: Color(0xFFE6DDE0),
+                        ),
+                      ),
+                      Expanded(
+                        child: _SummaryMetricColumn(
+                          value: maxBpmText,
+                          label: 'Cao nhất',
+                          compact: compact,
+                        ),
+                      ),
+                      const SizedBox(
+                        height: 52,
+                        child: VerticalDivider(
+                          thickness: 1,
+                          color: Color(0xFFE6DDE0),
+                        ),
+                      ),
+                      Expanded(
+                        child: _SummaryMetricColumn(
+                          value: minBpmText,
+                          label: 'Thấp nhất',
+                          compact: compact,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          SizedBox(height: 10 * scale),
           Row(
             children: [
               Expanded(
-                child: PulseyCard(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 46,
-                        height: 46,
-                        decoration: BoxDecoration(
-                          color: PulseyColors.violet.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(Icons.bloodtype_rounded,
-                            color: PulseyColors.violet),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'SpO2',
-                              style: TextStyle(
-                                color: PulseyColors.muted,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 12,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              '$spo2%',
-                              style: const TextStyle(
-                                color: PulseyColors.white,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 18,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+                child: _MetricCard(
+                  icon: Icons.air_rounded,
+                  iconBg: const Color(0xFFE2E1FA),
+                  iconColor: const Color(0xFF4A43D6),
+                  title: 'SPO2',
+                  value: '$spo2',
+                  unit: '%',
+                  compact: compact,
+                  onTap: () => _showSpo2TrendSheet(context, controller),
                 ),
               ),
-              const SizedBox(width: 12),
+              SizedBox(width: 8 * scale),
               Expanded(
-                child: PulseyCard(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 46,
-                        height: 46,
-                        decoration: BoxDecoration(
-                          color: PulseyColors.cyan.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(Icons.thermostat_rounded,
-                            color: PulseyColors.cyan),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Nhiệt độ',
-                              style: TextStyle(
-                                color: PulseyColors.muted,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 12,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              '${temp.toStringAsFixed(1)}°C',
-                              style: const TextStyle(
-                                color: PulseyColors.white,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 18,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+                child: _MetricCard(
+                  icon: Icons.thermostat_rounded,
+                  iconBg: const Color(0xFFD4EADF),
+                  iconColor: const Color(0xFF047138),
+                  title: 'NHIỆT ĐỘ',
+                  value: temp.toStringAsFixed(1),
+                  unit: '°C',
+                  compact: compact,
+                  onTap: () => _showTempTrendSheet(context, controller),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          SizedBox(height: 10 * scale),
           PulseyCard(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+            padding: EdgeInsets.fromLTRB(
+                11 * scale, 11 * scale, 11 * scale, 11 * scale),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'BPM (beats/min)',
-                      style: TextStyle(
-                        color: PulseyColors.white,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 28 / 1.4,
+                    Expanded(
+                      child: Text(
+                        'BPM beats/min',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: const Color(0xFF10151E),
+                          fontWeight: FontWeight.w800,
+                          fontSize: compact ? 20 : 24,
+                        ),
                       ),
                     ),
-                    Row(
-                      children: [
-                        Container(
-                          width: 30,
-                          height: 30,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF3F3F5),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Icon(
-                            Icons.bar_chart_rounded,
-                            size: 16,
-                            color: Color(0xFFA0A0A8),
-                          ),
+                    SizedBox(width: 8 * scale),
+                    Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: compact ? 14 : 18,
+                        vertical: compact ? 7 : 9,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF1F1F3),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        'Tuần này',
+                        style: TextStyle(
+                          color: const Color(0xFF5E4043),
+                          fontWeight: FontWeight.w600,
+                          fontSize: compact ? 12.5 : 14,
                         ),
-                        const SizedBox(width: 8),
-                        Container(
-                          width: 30,
-                          height: 30,
-                          decoration: BoxDecoration(
-                            color: PulseyColors.heart,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Icon(
-                            Icons.cached_rounded,
-                            size: 16,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
-                const Divider(height: 1, color: Color(0xFFEDEDF1)),
-                const SizedBox(height: 10),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: const [
-                    Icon(Icons.chevron_left_rounded,
-                        color: PulseyColors.muted, size: 22),
-                    Text(
-                      'Dec 16 - Dec 22, 2024',
-                      style: TextStyle(
-                        color: PulseyColors.white,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 22 / 1.4,
-                      ),
-                    ),
-                    Icon(Icons.chevron_right_rounded,
-                        color: PulseyColors.muted, size: 22),
-                  ],
-                ),
-                const SizedBox(height: 12),
+                SizedBox(height: 8 * scale),
                 SizedBox(
-                  height: 230,
+                  height: compact ? 190 : 220,
                   child: _BpmStyledChart(values: trendValues),
                 ),
               ],
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'Cập nhật: ${formatTimeAgo(controller.lastUpdate)}',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Color(0xFF8E8F98),
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],
       ),
     );
   }
+
+  void _showSpo2TrendSheet(
+      BuildContext context, HealthDataController controller) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => _Spo2SheetWidget(controller: controller),
+    );
+  }
+
+  void _showTempTrendSheet(
+      BuildContext context, HealthDataController controller) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => _TempSheetWidget(controller: controller),
+    );
+  }
 }
 
 class _SummaryMetricColumn extends StatelessWidget {
-  const _SummaryMetricColumn({required this.value, required this.label});
+  const _SummaryMetricColumn({
+    required this.value,
+    required this.label,
+    required this.compact,
+  });
 
   final String value;
   final String label;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -319,18 +338,18 @@ class _SummaryMetricColumn extends StatelessWidget {
         Text(
           value,
           style: const TextStyle(
-            color: PulseyColors.white,
-            fontWeight: FontWeight.w800,
-            fontSize: 36 / 1.4,
+            color: Color(0xFF1D1F26),
+            fontWeight: FontWeight.w700,
+            fontSize: 28 / 1.4,
           ),
         ),
         const SizedBox(height: 4),
         Text(
           label,
-          style: const TextStyle(
-            color: PulseyColors.muted,
+          style: TextStyle(
+            color: const Color(0xFF8A6E72),
             fontWeight: FontWeight.w600,
-            fontSize: 13,
+            fontSize: compact ? 11.5 : 13,
           ),
         ),
       ],
@@ -338,209 +357,1032 @@ class _SummaryMetricColumn extends StatelessWidget {
   }
 }
 
-class _BpmStyledChart extends StatefulWidget {
-  const _BpmStyledChart({required this.values});
+class _MetricCard extends StatelessWidget {
+  const _MetricCard({
+    required this.icon,
+    required this.iconBg,
+    required this.iconColor,
+    required this.title,
+    required this.value,
+    required this.unit,
+    required this.compact,
+    this.onTap,
+  });
 
-  final List<double> values;
-
-  @override
-  State<_BpmStyledChart> createState() => _BpmStyledChartState();
-}
-
-class _BpmStyledChartState extends State<_BpmStyledChart> {
-  int? _selectedIndex;
+  final IconData icon;
+  final Color iconBg;
+  final Color iconColor;
+  final String title;
+  final String value;
+  final String unit;
+  final bool compact;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final data = widget.values.isEmpty
-        ? <double>[128, 112, 140, 113, 129, 140, 105, 126]
-        : widget.values;
-    final pointCount = data.length;
-    final minY = 40.0;
-    final rawMax = data.reduce((a, b) => a > b ? a : b);
-    final maxY = rawMax > 140 ? (rawMax + 10) : 140.0;
-    final selectedIndex = _selectedIndex;
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        const leftPad = 30.0;
-        const rightPad = 12.0;
-        const topPad = 8.0;
-        const bottomPad = 24.0;
-        final chartWidth = constraints.maxWidth - leftPad - rightPad;
-        final chartHeight = constraints.maxHeight - topPad - bottomPad;
-
-        double? bubbleLeft;
-        double? bubbleTop;
-        double? selectedValue;
-
-        if (selectedIndex != null &&
-            selectedIndex >= 0 &&
-            selectedIndex < pointCount) {
-          selectedValue = data[selectedIndex];
-          final xFraction =
-              pointCount > 1 ? selectedIndex / (pointCount - 1) : 0.5;
-          final yFraction =
-              ((maxY - selectedValue) / (maxY - minY)).clamp(0.0, 1.0);
-          bubbleLeft = leftPad + chartWidth * xFraction - 20;
-          bubbleTop = topPad + chartHeight * yFraction - 34;
-        }
-
-        return Stack(
-          clipBehavior: Clip.none,
-          children: [
-            LineChart(
-              LineChartData(
-                minX: 0,
-                maxX: (pointCount - 1).toDouble(),
-                minY: minY,
-                maxY: maxY,
-                gridData: const FlGridData(show: false),
-                borderData: FlBorderData(show: false),
-                titlesData: FlTitlesData(
-                  topTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  rightTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  leftTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 28,
-                      interval: 20,
-                      getTitlesWidget: (value, meta) {
-                        return Text(
-                          value.toInt().toString(),
-                          style: const TextStyle(
-                            color: PulseyColors.muted,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        );
-                      },
+    return PulseyCard(
+      padding: EdgeInsets.zero,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(9, compact ? 10 : 12, 9, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: compact ? 38 : 48,
+                    height: compact ? 38 : 48,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: iconBg,
                     ),
+                    child:
+                        Icon(icon, color: iconColor, size: compact ? 20 : 24),
                   ),
-                  bottomTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 22,
-                      getTitlesWidget: (value, meta) {
-                        final label = 16 + value.toInt();
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(
-                            '$label',
-                            style: const TextStyle(
-                              color: PulseyColors.muted,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-                lineBarsData: [
-                  LineChartBarData(
-                    spots: data
-                        .asMap()
-                        .entries
-                        .map((entry) =>
-                            FlSpot(entry.key.toDouble(), entry.value))
-                        .toList(),
-                    isCurved: true,
-                    color: PulseyColors.heart,
-                    barWidth: 3,
-                    dotData: FlDotData(
-                      show: true,
-                      getDotPainter: (spot, percent, barData, index) {
-                        if (index == selectedIndex) {
-                          return FlDotCirclePainter(
-                            radius: 5,
-                            color: PulseyColors.heart,
-                            strokeWidth: 0,
-                          );
-                        }
-                        return FlDotCirclePainter(
-                          radius: 5,
-                          color: Colors.white,
-                          strokeWidth: 2.6,
-                          strokeColor: PulseyColors.heart,
-                        );
-                      },
-                    ),
-                    showingIndicators: selectedIndex == null
-                        ? const <int>[]
-                        : <int>[selectedIndex],
-                    belowBarData: BarAreaData(
-                      show: true,
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          PulseyColors.heart.withValues(alpha: 0.22),
-                          PulseyColors.heart.withValues(alpha: 0.04),
-                        ],
+                  SizedBox(width: compact ? 8 : 10),
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: const Color(0xFF8B686D),
+                        fontWeight: FontWeight.w600,
+                        fontSize: compact ? 12 : 13,
                       ),
                     ),
                   ),
                 ],
-                lineTouchData: LineTouchData(
-                  enabled: true,
-                  handleBuiltInTouches: false,
-                  touchSpotThreshold: 26,
-                  touchCallback:
-                      (FlTouchEvent event, LineTouchResponse? response) {
-                    if (!mounted) {
-                      return;
-                    }
+              ),
+              SizedBox(height: compact ? 8 : 10),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: RichText(
+                  text: TextSpan(
+                    children: [
+                      TextSpan(
+                        text: value,
+                        style: TextStyle(
+                          color: const Color(0xFF0F141D),
+                          fontWeight: FontWeight.w800,
+                          fontSize: compact ? 24 : 28,
+                        ),
+                      ),
+                      TextSpan(
+                        text: ' $unit',
+                        style: TextStyle(
+                          color: const Color(0xFF3D1F24),
+                          fontWeight: FontWeight.w500,
+                          fontSize: compact ? 16 : 20,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
-                    final touchedSpot =
-                        response?.lineBarSpots?.isNotEmpty == true
-                            ? response!.lineBarSpots!.first
-                            : null;
+class _BpmStyledChart extends StatelessWidget {
+  const _BpmStyledChart({required this.values});
 
-                    if (event is FlTapUpEvent ||
-                        event is FlPanEndEvent ||
-                        event is FlLongPressEnd) {
-                      setState(() {
-                        _selectedIndex = touchedSpot?.spotIndex;
-                      });
+  final List<double?> values;
+
+  @override
+  Widget build(BuildContext context) {
+    var data = values;
+    if (data.isEmpty) {
+      data = List.generate(7, (_) => null);
+    }
+
+    // Convert to valid spots with x = index
+    final spots = <FlSpot>[];
+    for (int i = 0; i < data.length && i < 7; i++) {
+      if (data[i] != null) {
+        spots.add(FlSpot(i.toDouble(), data[i]!));
+      }
+    }
+
+    // For maxY / minY calculation
+    final validData = data.whereType<double>().toList();
+    final dataMax =
+        validData.isEmpty ? 80.0 : validData.reduce((a, b) => a > b ? a : b);
+    final minY = 40.0;
+    final maxY =
+        dataMax > 120.0 ? ((dataMax / 10).ceil() * 10.0 + 10.0) : 125.0;
+    const dayLabels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+
+    return SizedBox(
+        height: 200,
+        child: LineChart(
+          LineChartData(
+            minX: 0,
+            maxX: 6,
+            minY: minY,
+            maxY: maxY,
+            gridData: FlGridData(
+              show: true,
+              drawVerticalLine: false,
+              horizontalInterval: 30,
+              getDrawingHorizontalLine: (value) {
+                return FlLine(
+                  color: const Color(0xFFEED4DA),
+                  strokeWidth: 1,
+                  dashArray: [4, 3],
+                );
+              },
+            ),
+            borderData: FlBorderData(
+              show: true,
+              border: const Border(
+                bottom: BorderSide(color: Color(0xFFD9C4CA), width: 1),
+              ),
+            ),
+            titlesData: FlTitlesData(
+              topTitles: const AxisTitles(
+                sideTitles: SideTitles(showTitles: false),
+              ),
+              rightTitles: const AxisTitles(
+                sideTitles: SideTitles(showTitles: false),
+              ),
+              leftTitles: AxisTitles(
+                sideTitles: SideTitles(
+                  showTitles: true,
+                  reservedSize: 28,
+                  interval:
+                      maxY > 125.0 ? ((maxY - minY) / 3).ceilToDouble() : 30,
+                  getTitlesWidget: (value, meta) {
+                    if (maxY <= 125.0 &&
+                        value != 60 &&
+                        value != 90 &&
+                        value != 120) {
+                      return const SizedBox.shrink();
+                    } else if (maxY > 125.0 && value == minY) {
+                      return const SizedBox.shrink();
                     }
+                    return Text(
+                      value.toInt().toString(),
+                      style: const TextStyle(
+                        color: Color(0xFF8A6E72),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    );
                   },
                 ),
               ),
+              bottomTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                      showTitles: true,
+                      reservedSize: 24,
+                      interval: 1,
+                      getTitlesWidget: (value, meta) {
+                        final index = value.toInt();
+                        if (index >= 0 && index < dayLabels.length) {
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 8.0),
+                            child: Text(
+                              dayLabels[index],
+                              style: const TextStyle(
+                                color: Color(0xFF8A6E72),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          );
+                        }
+                        return const SizedBox.shrink();
+                      })),
             ),
-            if (selectedValue != null &&
-                bubbleLeft != null &&
-                bubbleTop != null)
-              Positioned(
-                left: bubbleLeft,
-                top: bubbleTop,
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: const Color(0xFFE7E7EC)),
-                  ),
-                  child: Text(
-                    selectedValue.toStringAsFixed(0),
-                    style: const TextStyle(
-                      color: Color(0xFF2F3035),
-                      fontWeight: FontWeight.w800,
-                      fontSize: 16,
-                    ),
+            lineTouchData: LineTouchData(
+              enabled: true,
+              touchTooltipData: LineTouchTooltipData(
+                getTooltipColor: (_) => Colors.white,
+                fitInsideHorizontally: true,
+                tooltipRoundedRadius: 12,
+                tooltipPadding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                getTooltipItems: (spots) {
+                  return spots
+                      .map(
+                        (spot) => LineTooltipItem(
+                          '${spot.y.toStringAsFixed(0)} bpm',
+                          const TextStyle(
+                            color: Color(0xFF2A2C33),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      )
+                      .toList();
+                },
+              ),
+            ),
+            lineBarsData: [
+              LineChartBarData(
+                spots: spots.isEmpty ? [const FlSpot(0, 72)] : spots,
+                isCurved: true,
+                curveSmoothness: 0.28,
+                color: const Color(0xFFD70F43),
+                barWidth: 3.2,
+                dotData: FlDotData(
+                  show: true,
+                  getDotPainter: (spot, percent, barData, index) {
+                    if (index == barData.spots.length - 1) {
+                      return FlDotCirclePainter(
+                        radius: 6.5,
+                        color: const Color(0xFFE32953),
+                        strokeWidth: 2,
+                        strokeColor: Colors.white,
+                      );
+                    }
+                    return FlDotCirclePainter(
+                      radius: 5.8,
+                      color: Colors.white,
+                      strokeWidth: 3,
+                      strokeColor: const Color(0xFFE32953),
+                    );
+                  },
+                ),
+                belowBarData: BarAreaData(
+                  show: true,
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      const Color(0xFFE7194D).withValues(alpha: 0.32),
+                      const Color(0xFFE7194D).withValues(alpha: 0.02),
+                    ],
                   ),
                 ),
               ),
-          ],
+            ],
+          ),
+        ));
+  }
+}
+
+class _PulsingHeartBadge extends StatefulWidget {
+  const _PulsingHeartBadge({required this.size, required this.iconSize});
+
+  final double size;
+  final double iconSize;
+
+  @override
+  State<_PulsingHeartBadge> createState() => _PulsingHeartBadgeState();
+}
+
+class _PulsingHeartBadgeState extends State<_PulsingHeartBadge>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _scale;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    )..repeat();
+    _scale = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.08), weight: 16),
+      TweenSequenceItem(tween: Tween(begin: 1.08, end: 0.97), weight: 14),
+      TweenSequenceItem(tween: Tween(begin: 0.97, end: 1.04), weight: 12),
+      TweenSequenceItem(tween: Tween(begin: 1.04, end: 1.0), weight: 14),
+      TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.0), weight: 44),
+    ]).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _scale,
+      builder: (context, child) {
+        return Transform.scale(
+          scale: _scale.value,
+          child: child,
         );
       },
+      child: Container(
+        width: widget.size,
+        height: widget.size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFFE6124D), Color(0xFFD81249)],
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFFE6124D).withValues(alpha: 0.22),
+              blurRadius: 18,
+              spreadRadius: 1,
+            ),
+          ],
+        ),
+        child: Icon(
+          Icons.favorite_rounded,
+          color: Colors.white,
+          size: widget.iconSize,
+        ),
+      ),
+    );
+  }
+}
+
+class _Spo2SheetWidget extends StatelessWidget {
+  const _Spo2SheetWidget({required this.controller});
+  final HealthDataController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final data = controller.currentWeekSpo2Averages;
+    final avg =
+        controller.samples.isEmpty ? 97 : controller.averageSpo2.round();
+
+    final maxHeight = MediaQuery.of(context).size.height * 0.86;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      child: SingleChildScrollView(
+        child: Container(
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          child: SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 48,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE2E1E5),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Xu hướng SpO2',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF10141C),
+                      ),
+                    ),
+                    GestureDetector(
+                      onTap: () => Navigator.pop(context),
+                      child: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF2F2F5),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.close,
+                            size: 18, color: Color(0xFF5B3538)),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF7F7F9),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'TRUNG BÌNH TUẦN',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF6B474C),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(
+                                  '$avg',
+                                  style: const TextStyle(
+                                    fontSize: 42,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFFC50F3A),
+                                    height: 1,
+                                  ),
+                                ),
+                                const Padding(
+                                  padding: EdgeInsets.only(bottom: 6, left: 2),
+                                  child: Text(
+                                    '%',
+                                    style: TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF5A3135),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE2F4EB),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          children: [
+                            const Icon(Icons.check_circle_outline,
+                                color: Color(0xFF047A3E)),
+                            const SizedBox(height: 4),
+                            const Text(
+                              'Ổn định',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF047A3E),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: const Color(0xFFE6E6E9)),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: SizedBox(
+                    height: 180,
+                    child: _RawSpo2BarChart(values: data),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF2F2F5),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.insights,
+                            color: Color(0xFFD70F43), size: 20),
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Nhận xét sức khoẻ',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF10141C),
+                              ),
+                            ),
+                            SizedBox(height: 6),
+                            Text(
+                              'Nồng độ oxy trong máu của bạn duy trì ổn định trong ngưỡng an toàn (95-100%) suốt cả tuần. Không có dấu hiệu bất thường nào được ghi nhận.',
+                              style: TextStyle(
+                                fontSize: 13,
+                                height: 1.5,
+                                fontWeight: FontWeight.w500,
+                                color: Color(0xFF4A4A52),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+                SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFDE2953),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(24)),
+                      elevation: 0,
+                    ),
+                    onPressed: () {},
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: const [
+                        Icon(Icons.share, color: Colors.white, size: 20),
+                        SizedBox(width: 8),
+                        Text(
+                          'Chia sẻ báo cáo',
+                          style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: TextButton(
+                    style: TextButton.styleFrom(
+                      backgroundColor: const Color(0xFFF2F2F5),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(24)),
+                    ),
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text(
+                      'Đóng',
+                      style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF10141C)),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RawSpo2BarChart extends StatelessWidget {
+  const _RawSpo2BarChart({required this.values});
+  final List<double?> values;
+
+  @override
+  Widget build(BuildContext context) {
+    var data = values;
+    if (data.isEmpty) {
+      data = List.generate(7, (_) => null);
+    }
+    final validData = data.whereType<double>().toList();
+    const dayLabels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+
+    // dynamic min/max with some padding so bars do not hit edges
+    final dataMin =
+        validData.isEmpty ? 95.0 : validData.reduce((a, b) => a < b ? a : b);
+    final dataMax =
+        validData.isEmpty ? 98.0 : validData.reduce((a, b) => a > b ? a : b);
+
+    final minY = (dataMin - 3.0);
+    final maxY = (dataMax + 3.0);
+    final interval = ((maxY - minY) / 4) > 0 ? ((maxY - minY) / 4) : 1.0;
+
+    return BarChart(
+      BarChartData(
+        minY: minY,
+        maxY: maxY,
+        gridData: FlGridData(show: false),
+        borderData: FlBorderData(show: false),
+        titlesData: FlTitlesData(
+          topTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          rightTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          leftTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              reservedSize: 36,
+              interval: interval,
+              getTitlesWidget: (value, meta) {
+                return Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Text(
+                    '${value.toInt()}%',
+                    style: const TextStyle(
+                        color: Color(0xFF6B474C),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700),
+                    textAlign: TextAlign.right,
+                  ),
+                );
+              },
+            ),
+          ),
+          bottomTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              reservedSize: 30,
+              interval: 1,
+              getTitlesWidget: (value, meta) {
+                final index = value.toInt();
+                if (index >= 0 && index < dayLabels.length) {
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(dayLabels[index],
+                        style: const TextStyle(
+                            color: Color(0xFF4A4A52),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600)),
+                  );
+                }
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        ),
+        barGroups: data.asMap().entries.map((e) {
+          if (e.value == null) {
+            return BarChartGroupData(x: e.key, barRods: [
+              BarChartRodData(toY: minY, color: Colors.transparent, width: 8)
+            ]);
+          }
+          final height = e.value!.clamp(minY, maxY);
+          return BarChartGroupData(
+            x: e.key,
+            barRods: [
+              BarChartRodData(
+                toY: height,
+                color: const Color(0xFFEC5C70),
+                width: 8,
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ],
+          );
+        }).toList(),
+      ),
+    );
+  }
+}
+
+class _TempSheetWidget extends StatelessWidget {
+  const _TempSheetWidget({required this.controller});
+  final HealthDataController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final data = controller.currentWeekTemperatureAverages;
+    final avg = controller.samples.isEmpty ? 36.8 : controller.averageTemp;
+    final maxT = controller.samples.isEmpty ? 36.8 : controller.maxTemp;
+    final minT = controller.samples.isEmpty ? 36.8 : controller.minTemp;
+
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      child: SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 48,
+              height: 4,
+              decoration: BoxDecoration(
+                color: const Color(0xFFE2E1E5),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Xu hướng Nhiệt độ',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF10141C),
+                  ),
+                ),
+                GestureDetector(
+                  onTap: () => Navigator.pop(context),
+                  child: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFF2F2F5),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.close,
+                        size: 18, color: Color(0xFF5B3538)),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            // Large weekly average banner
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF1F3),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                children: [
+                  const Text(
+                    'TRUNG BÌNH TUẦN',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF6B3338),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        avg.toStringAsFixed(1),
+                        style: const TextStyle(
+                            fontSize: 56,
+                            fontWeight: FontWeight.w900,
+                            color: Color(0xFFC50F3A)),
+                      ),
+                      const SizedBox(width: 6),
+                      const Text('°C',
+                          style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFFC50F3A))),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            // Chart card with left axis labels and safe-zone band
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                      color: Colors.black.withOpacity(0.02), blurRadius: 6),
+                ],
+              ),
+              child: SizedBox(
+                height: 200,
+                child: _RawTempDotChart(values: data),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF2F2F5),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Thấp nhất',
+                            style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: Color(0xFF4A4A52))),
+                        const SizedBox(height: 6),
+                        Text('${minT.toStringAsFixed(1)} °C',
+                            style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF10141C))),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF2F2F5),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Cao nhất',
+                            style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: Color(0xFF4A4A52))),
+                        const SizedBox(height: 6),
+                        Text('${maxT.toStringAsFixed(1)} °C',
+                            style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF10141C))),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFC50F3A),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(24)),
+                  elevation: 0,
+                ),
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Xác nhận',
+                    style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white)),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RawTempDotChart extends StatelessWidget {
+  const _RawTempDotChart({required this.values});
+  final List<double?> values;
+
+  @override
+  Widget build(BuildContext context) {
+    var data = values;
+    if (data.isEmpty) {
+      data = List.generate(7, (_) => null);
+    }
+    final validData = data.whereType<double>().toList();
+    const dayLabels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+
+    // dynamic Y-axis to avoid dots touching the edges
+    final dataMin =
+        validData.isEmpty ? 36.6 : validData.reduce((a, b) => a < b ? a : b);
+    final dataMax =
+        validData.isEmpty ? 36.8 : validData.reduce((a, b) => a > b ? a : b);
+    final pad = 1.0; // padding degrees to avoid clipping
+    // round down/up to whole numbers for tidy axis ticks
+    final minY = ((dataMin - pad).floor()).toDouble();
+    final maxY = ((dataMax + pad).ceil()).toDouble();
+    final axisRange = maxY - minY;
+    final interval = (axisRange / 4) > 0 ? (axisRange / 4) : 1.0;
+
+    return LineChart(
+      LineChartData(
+        minX: 0,
+        maxX: 6,
+        minY: minY,
+        maxY: maxY,
+        gridData: FlGridData(
+          show: true,
+          drawVerticalLine: false,
+          horizontalInterval: interval,
+          getDrawingHorizontalLine: (value) {
+            return FlLine(color: const Color(0xFFE2E1E5), strokeWidth: 1);
+          },
+        ),
+        rangeAnnotations: RangeAnnotations(
+          horizontalRangeAnnotations: [
+            HorizontalRangeAnnotation(
+              y1: 36.8,
+              y2: 37.2,
+              color: const Color(0xFFBEECCF).withValues(alpha: 0.25),
+            ),
+          ],
+        ),
+        borderData: FlBorderData(show: false),
+        titlesData: FlTitlesData(
+          topTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          rightTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          leftTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              reservedSize: 44,
+              interval: 1,
+              getTitlesWidget: (value, meta) {
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Text(
+                    '${value.toInt()}°',
+                    style: const TextStyle(
+                        color: Color(0xFF6B6B6B),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600),
+                  ),
+                );
+              },
+            ),
+          ),
+          bottomTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              reservedSize: 40,
+              interval: 1,
+              getTitlesWidget: (value, meta) {
+                final index = value.toInt();
+                if (index >= 0 && index < dayLabels.length) {
+                  final isHighlight = index == DateTime.now().weekday - 1;
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      dayLabels[index],
+                      style: TextStyle(
+                        color: isHighlight
+                            ? const Color(0xFFC50F3A)
+                            : const Color(0xFF4A4A52),
+                        fontSize: 13,
+                        fontWeight:
+                            isHighlight ? FontWeight.w800 : FontWeight.w600,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      softWrap: false,
+                    ),
+                  );
+                }
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        ),
+        lineBarsData: [
+          LineChartBarData(
+            spots: data
+                .asMap()
+                .entries
+                .where((e) => e.value != null)
+                .map((e) => FlSpot(e.key.toDouble(), e.value!))
+                .toList(),
+            isCurved: false,
+            color: Colors.transparent, // Hide line
+            dotData: FlDotData(
+              show: true,
+              getDotPainter: (spot, percent, barData, index) {
+                return FlDotCirclePainter(
+                  radius: 4,
+                  color: const Color(0xFFC50F3A),
+                  strokeWidth: 0,
+                );
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
