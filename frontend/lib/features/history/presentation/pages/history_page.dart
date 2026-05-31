@@ -228,7 +228,7 @@ class _HistoryPageState extends State<HistoryPage> {
       const Duration(days: 27),
     );
 
-    final labels = const ['W1', 'W2', 'W3', 'W4'];
+    const labels = ['W1', 'W2', 'W3', 'W4'];
     final values = List<double>.filled(4, 0);
     final dailyAgg = _aggregateByDay(samples);
 
@@ -739,10 +739,18 @@ class _HistoryLabeledLineChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final validValues = values.where((value) => value > 0).toList();
-    final fallback = validValues.isEmpty
-        ? [71.0, 73.0, 75.0, 80.0, 88.0, 84.0, 70.0]
-        : values;
+    final chartLength = labels.isNotEmpty ? labels.length : values.length;
+    if (chartLength == 0) {
+      return const SizedBox.shrink();
+    }
+
+    final chartValues = List<double>.generate(
+      chartLength,
+      (index) => index < values.length ? values[index] : 0,
+    );
+    final validValues = chartValues.where((value) => value > 0).toList();
+    final fallback =
+        validValues.isEmpty ? _fallbackValues(chartLength) : chartValues;
     final points = fallback
         .map((value) =>
             value == 0 && validValues.isNotEmpty ? validValues.first : value)
@@ -775,9 +783,13 @@ class _HistoryLabeledLineChart extends StatelessWidget {
           bottomTitles: AxisTitles(
             sideTitles: SideTitles(
               showTitles: true,
+              interval: 1,
               reservedSize: 30,
               getTitlesWidget: (value, meta) {
-                final index = value.toInt();
+                final index = value.round();
+                if ((value - index).abs() > 0.01) {
+                  return const SizedBox.shrink();
+                }
                 if (index < 0 || index >= labels.length) {
                   return const SizedBox.shrink();
                 }
@@ -851,6 +863,14 @@ class _HistoryLabeledLineChart extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+
+  List<double> _fallbackValues(int length) {
+    const pattern = [71.0, 73.0, 75.0, 80.0, 88.0, 84.0, 70.0];
+    return List<double>.generate(
+      length,
+      (index) => pattern[index % pattern.length],
     );
   }
 }
