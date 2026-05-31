@@ -718,239 +718,251 @@ class _Spo2SheetWidget extends StatelessWidget {
     final maxHeight = MediaQuery.of(context).size.height * 0.86;
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
-      child: SingleChildScrollView(
-        child: Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          child: SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 48,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE2E1E5),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
+      child: Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 48,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE2E1E5),
+                  borderRadius: BorderRadius.circular(2),
                 ),
-                const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Xu hướng SpO2',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF10141C),
-                      ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Xu hướng SpO2',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF10141C),
                     ),
-                    GestureDetector(
-                      onTap: () => Navigator.pop(context),
-                      child: Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF2F2F5),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(Icons.close,
-                            size: 18, color: Color(0xFF5B3538)),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF7F7F9),
-                    borderRadius: BorderRadius.circular(16),
                   ),
-                  child: Row(
+                  GestureDetector(
+                    onTap: () => Navigator.pop(context),
+                    child: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF2F2F5),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.close,
+                          size: 18, color: Color(0xFF5B3538)),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF7F7F9),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Row(
                           children: [
-                            const Text(
-                              'TRUNG BÌNH TUẦN',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFF6B474C),
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Text(
-                                  '$avg',
-                                  style: const TextStyle(
-                                    fontSize: 42,
-                                    fontWeight: FontWeight.w800,
-                                    color: Color(0xFFC50F3A),
-                                    height: 1,
-                                  ),
-                                ),
-                                const Padding(
-                                  padding: EdgeInsets.only(bottom: 6, left: 2),
-                                  child: Text(
-                                    '%',
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'TRUNG BÌNH TUẦN',
                                     style: TextStyle(
-                                      fontSize: 18,
+                                      fontSize: 12,
                                       fontWeight: FontWeight.w700,
-                                      color: Color(0xFF5A3135),
+                                      color: Color(0xFF6B474C),
                                     ),
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(height: 4),
+                                  Row(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Text(
+                                        '$avg',
+                                        style: const TextStyle(
+                                          fontSize: 42,
+                                          fontWeight: FontWeight.w800,
+                                          color: Color(0xFFC50F3A),
+                                          height: 1,
+                                        ),
+                                      ),
+                                      const Padding(
+                                        padding:
+                                            EdgeInsets.only(bottom: 6, left: 2),
+                                        child: Text(
+                                          '%',
+                                          style: TextStyle(
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.w700,
+                                            color: Color(0xFF5A3135),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
                             ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 12),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFE2F4EB),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Column(
+                                children: [
+                                  const Icon(Icons.check_circle_outline,
+                                      color: Color(0xFF047A3E)),
+                                  const SizedBox(height: 4),
+                                  const Text(
+                                    'Ổn định',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF047A3E),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
                           ],
                         ),
                       ),
+                      const SizedBox(height: 16),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 12),
+                            vertical: 20, horizontal: 16),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFE2F4EB),
-                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFE6E6E9)),
+                          borderRadius: BorderRadius.circular(16),
                         ),
-                        child: Column(
-                          children: [
-                            const Icon(Icons.check_circle_outline,
-                                color: Color(0xFF047A3E)),
-                            const SizedBox(height: 4),
-                            const Text(
-                              'Ổn định',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFF047A3E),
-                              ),
-                            ),
-                          ],
+                        child: SizedBox(
+                          height:
+                              (MediaQuery.sizeOf(context).height * 0.24).clamp(
+                            190.0,
+                            240.0,
+                          ),
+                          child: _RawSpo2BarChart(values: data),
                         ),
-                      )
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
-                  decoration: BoxDecoration(
-                    border: Border.all(color: const Color(0xFFE6E6E9)),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: SizedBox(
-                    height: 180,
-                    child: _RawSpo2BarChart(values: data),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF2F2F5),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(Icons.insights,
-                            color: Color(0xFFD70F43), size: 20),
                       ),
-                      const SizedBox(width: 12),
-                      const Expanded(
-                        child: Column(
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF2F2F5),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              'Nhận xét sức khoẻ',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFF10141C),
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: const BoxDecoration(
+                                color: Colors.white,
+                                shape: BoxShape.circle,
                               ),
+                              child: const Icon(Icons.insights,
+                                  color: Color(0xFFD70F43), size: 20),
                             ),
-                            SizedBox(height: 6),
-                            Text(
-                              'Nồng độ oxy trong máu của bạn duy trì ổn định trong ngưỡng an toàn (95-100%) suốt cả tuần. Không có dấu hiệu bất thường nào được ghi nhận.',
-                              style: TextStyle(
-                                fontSize: 13,
-                                height: 1.5,
-                                fontWeight: FontWeight.w500,
-                                color: Color(0xFF4A4A52),
+                            const SizedBox(width: 12),
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Nhận xét sức khoẻ',
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF10141C),
+                                    ),
+                                  ),
+                                  SizedBox(height: 6),
+                                  Text(
+                                    'Nồng độ oxy trong máu của bạn duy trì ổn định trong ngưỡng an toàn (95-100%) suốt cả tuần. Không có dấu hiệu bất thường nào được ghi nhận.',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      height: 1.5,
+                                      fontWeight: FontWeight.w500,
+                                      color: Color(0xFF4A4A52),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                         ),
                       ),
+                      const SizedBox(height: 24),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 52,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFDE2953),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(24)),
+                            elevation: 0,
+                          ),
+                          onPressed: () {},
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: const [
+                              Icon(Icons.share, color: Colors.white, size: 20),
+                              SizedBox(width: 8),
+                              Text(
+                                'Chia sẻ báo cáo',
+                                style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.white),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 52,
+                        child: TextButton(
+                          style: TextButton.styleFrom(
+                            backgroundColor: const Color(0xFFF2F2F5),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(24)),
+                          ),
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text(
+                            'Đóng',
+                            style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF10141C)),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
                     ],
                   ),
                 ),
-                const SizedBox(height: 24),
-                SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFDE2953),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(24)),
-                      elevation: 0,
-                    ),
-                    onPressed: () {},
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: const [
-                        Icon(Icons.share, color: Colors.white, size: 20),
-                        SizedBox(width: 8),
-                        Text(
-                          'Chia sẻ báo cáo',
-                          style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.white),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: TextButton(
-                    style: TextButton.styleFrom(
-                      backgroundColor: const Color(0xFFF2F2F5),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(24)),
-                    ),
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text(
-                      'Đóng',
-                      style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF10141C)),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -971,90 +983,140 @@ class _RawSpo2BarChart extends StatelessWidget {
     final validData = data.whereType<double>().toList();
     const dayLabels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
-    // dynamic min/max with some padding so bars do not hit edges
+    // Dynamic min/max with padding so small SpO2 changes remain visible.
     final dataMin =
         validData.isEmpty ? 95.0 : validData.reduce((a, b) => a < b ? a : b);
     final dataMax =
         validData.isEmpty ? 98.0 : validData.reduce((a, b) => a > b ? a : b);
 
-    final minY = (dataMin - 3.0);
-    final maxY = (dataMax + 3.0);
-    final interval = ((maxY - minY) / 4) > 0 ? ((maxY - minY) / 4) : 1.0;
+    const maxSpo2Axis = 100.0;
+    const minVisibleRange = 4.0;
+    final variation = dataMax - dataMin;
+    final padding =
+        (variation <= 2.0 ? 3.0 : variation * 0.35).clamp(2.0, 6.0).toDouble();
+    var minY =
+        (dataMin - padding).floorToDouble().clamp(0.0, maxSpo2Axis).toDouble();
+    var maxY =
+        (dataMax + padding).ceilToDouble().clamp(0.0, maxSpo2Axis).toDouble();
+    if (maxY - minY < minVisibleRange) {
+      if (maxY >= maxSpo2Axis) {
+        minY = maxSpo2Axis - minVisibleRange;
+      } else {
+        maxY = (minY + minVisibleRange).clamp(0.0, maxSpo2Axis).toDouble();
+      }
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final chartHeight =
+            constraints.maxHeight.isFinite ? constraints.maxHeight : 190.0;
+        final maxLabelCount = (chartHeight / 54).floor().clamp(3, 5);
+        final yAxisTicks = _buildYAxisTicks(minY, maxY, maxLabelCount);
 
-    return BarChart(
-      BarChartData(
-        minY: minY,
-        maxY: maxY,
-        gridData: FlGridData(show: false),
-        borderData: FlBorderData(show: false),
-        titlesData: FlTitlesData(
-          topTitles:
-              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          rightTitles:
-              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          leftTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              reservedSize: 36,
-              interval: interval,
-              getTitlesWidget: (value, meta) {
-                return Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: Text(
-                    '${value.toInt()}%',
-                    style: const TextStyle(
-                        color: Color(0xFF6B474C),
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700),
-                    textAlign: TextAlign.right,
-                  ),
-                );
-              },
-            ),
-          ),
-          bottomTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              reservedSize: 30,
-              interval: 1,
-              getTitlesWidget: (value, meta) {
-                final index = value.toInt();
-                if (index >= 0 && index < dayLabels.length) {
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(dayLabels[index],
+        return BarChart(
+          BarChartData(
+            minY: minY,
+            maxY: maxY,
+            gridData: FlGridData(show: false),
+            borderData: FlBorderData(show: false),
+            titlesData: FlTitlesData(
+              topTitles:
+                  const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+              rightTitles:
+                  const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+              leftTitles: AxisTitles(
+                sideTitles: SideTitles(
+                  showTitles: true,
+                  reservedSize: 46,
+                  interval: 1,
+                  getTitlesWidget: (value, meta) {
+                    final labelValue = value.round();
+                    final shouldShow = (value - labelValue).abs() < 0.01 &&
+                        yAxisTicks.contains(labelValue);
+                    if (!shouldShow) {
+                      return const SizedBox.shrink();
+                    }
+
+                    return SideTitleWidget(
+                      axisSide: meta.axisSide,
+                      space: 8,
+                      child: Text(
+                        '$labelValue%',
+                        maxLines: 1,
+                        softWrap: false,
                         style: const TextStyle(
-                            color: Color(0xFF4A4A52),
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600)),
-                  );
-                }
-                return const SizedBox.shrink();
-              },
-            ),
-          ),
-        ),
-        barGroups: data.asMap().entries.map((e) {
-          if (e.value == null) {
-            return BarChartGroupData(x: e.key, barRods: [
-              BarChartRodData(toY: minY, color: Colors.transparent, width: 8)
-            ]);
-          }
-          final height = e.value!.clamp(minY, maxY);
-          return BarChartGroupData(
-            x: e.key,
-            barRods: [
-              BarChartRodData(
-                toY: height,
-                color: const Color(0xFFEC5C70),
-                width: 8,
-                borderRadius: BorderRadius.circular(4),
+                          color: Color(0xFF6B474C),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        textAlign: TextAlign.right,
+                      ),
+                    );
+                  },
+                ),
               ),
-            ],
-          );
-        }).toList(),
-      ),
+              bottomTitles: AxisTitles(
+                sideTitles: SideTitles(
+                  showTitles: true,
+                  reservedSize: 30,
+                  interval: 1,
+                  getTitlesWidget: (value, meta) {
+                    final index = value.toInt();
+                    if (index >= 0 && index < dayLabels.length) {
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(dayLabels[index],
+                            style: const TextStyle(
+                                color: Color(0xFF4A4A52),
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600)),
+                      );
+                    }
+                    return const SizedBox.shrink();
+                  },
+                ),
+              ),
+            ),
+            barGroups: data.asMap().entries.map((e) {
+              if (e.value == null) {
+                return BarChartGroupData(x: e.key, barRods: [
+                  BarChartRodData(
+                      toY: minY, color: Colors.transparent, width: 8)
+                ]);
+              }
+              final height = e.value!.clamp(minY, maxY).toDouble();
+              return BarChartGroupData(
+                x: e.key,
+                barRods: [
+                  BarChartRodData(
+                    toY: height,
+                    color: const Color(0xFFEC5C70),
+                    width: 8,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ],
+              );
+            }).toList(),
+          ),
+        );
+      },
     );
+  }
+
+  List<int> _buildYAxisTicks(double minY, double maxY, int maxLabelCount) {
+    final minTick = minY.round();
+    final maxTick = maxY.round();
+    if (maxTick <= minTick) {
+      return [maxTick];
+    }
+
+    final count = maxLabelCount.clamp(2, 5);
+    final ticks = <int>{};
+    for (var i = 0; i < count; i++) {
+      final ratio = count == 1 ? 0.0 : i / (count - 1);
+      ticks.add((minTick + (maxTick - minTick) * ratio).round());
+    }
+
+    return ticks.toList()..sort();
   }
 }
 
