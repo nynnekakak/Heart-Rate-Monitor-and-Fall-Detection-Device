@@ -319,7 +319,7 @@ class PulseyHeartGraphic extends StatelessWidget {
                 return const LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [Color(0xFFFF8AA0), Color(0xFFFF3F59)],
+                  colors: [Color(0xFFF08AA5), Color(0xFFE6124D)],
                 ).createShader(rect);
               },
               child: Icon(
@@ -336,7 +336,7 @@ class PulseyHeartGraphic extends StatelessWidget {
               return const LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [Color(0xFFFF708C), Color(0xFFFF3F59)],
+                colors: [Color(0xFFE6124D), Color(0xFFD81249)],
               ).createShader(rect);
             },
             child: Icon(

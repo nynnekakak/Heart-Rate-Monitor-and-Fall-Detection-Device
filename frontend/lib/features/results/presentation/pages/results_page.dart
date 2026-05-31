@@ -15,6 +15,14 @@ class ResultsPage extends StatelessWidget {
     final temp = controller.temperatureDisplay;
     final resultState = _heartState(bpm);
     final indicatorPosition = _indicatorPositionForBpm(bpm);
+    const primaryRed = Color(0xFFC50F3A);
+    const normalGreen = Color(0xFF067A3F);
+    const moderateAmber = Color(0xFFE39A2D);
+    final stateColor = bpm < 60
+        ? const Color(0xFF4A43D6)
+        : bpm <= 100
+            ? normalGreen
+            : primaryRed;
 
     return Scaffold(
       backgroundColor: PulseyColors.backgroundTop,
@@ -25,7 +33,7 @@ class ResultsPage extends StatelessWidget {
             Row(
               children: [
                 IconButton(
-                  icon: const Icon(Icons.arrow_back, color: PulseyColors.white),
+                  icon: const Icon(Icons.arrow_back, color: Color(0xFF10141C)),
                   onPressed: () => Navigator.of(context).pop(),
                 ),
                 const Expanded(
@@ -34,7 +42,7 @@ class ResultsPage extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 38,
-                      color: PulseyColors.white,
+                      color: Color(0xFFC50F3A),
                       fontWeight: FontWeight.w800,
                     ),
                   ),
@@ -43,7 +51,7 @@ class ResultsPage extends StatelessWidget {
                   onPressed: () {},
                   icon: const Icon(
                     Icons.delete_outline_rounded,
-                    color: PulseyColors.heart,
+                    color: Color(0xFFC50F3A),
                   ),
                 ),
               ],
@@ -74,7 +82,7 @@ class ResultsPage extends StatelessWidget {
                             Text(
                               'Heart Rate',
                               style: TextStyle(
-                                color: PulseyColors.white,
+                                color: Color(0xFF10141C),
                                 fontWeight: FontWeight.w800,
                                 fontSize: 22,
                               ),
@@ -138,8 +146,8 @@ class ResultsPage extends StatelessWidget {
                 children: [
                   Text(
                     resultState,
-                    style: const TextStyle(
-                      color: PulseyColors.white,
+                    style: TextStyle(
+                      color: stateColor,
                       fontSize: 42,
                       fontWeight: FontWeight.w800,
                     ),
@@ -151,7 +159,7 @@ class ResultsPage extends StatelessWidget {
                     alignment: Alignment(indicatorPosition, 0),
                     child: const Icon(
                       Icons.arrow_drop_up_rounded,
-                      color: Color(0xFF8BC34A),
+                      color: Color(0xFFC50F3A),
                       size: 30,
                     ),
                   ),
@@ -170,59 +178,56 @@ class ResultsPage extends StatelessWidget {
                     name: 'Stress',
                     normalRange: 'Normal range: < 60%',
                     level: 'Normal',
-                    levelColor: PulseyColors.green,
+                    levelColor: normalGreen,
                   ),
                   _MetricRow(
                     value: '${(bpm + 36)} / ms',
                     name: 'HRV',
                     normalRange: 'Normal range: > 100 ms',
                     level: 'High',
-                    levelColor: PulseyColors.green,
+                    levelColor: primaryRed,
                   ),
                   _MetricRow(
                     value: '${((temp / 40) * 100).toStringAsFixed(0)} / %',
                     name: 'Energy',
                     normalRange: 'Normal range: > 75%',
                     level: 'High',
-                    levelColor: PulseyColors.green,
+                    levelColor: primaryRed,
                   ),
                   _MetricRow(
                     value: '${(bpm + 38)} / ms',
                     name: 'SDNN',
                     normalRange: 'Normal range: > 100 ms',
                     level: 'High',
-                    levelColor: PulseyColors.green,
+                    levelColor: primaryRed,
                   ),
                   _MetricRow(
                     value: '${(bpm + 62)} / ms',
                     name: 'RMSSD',
                     normalRange: 'Normal range: > 60 ms',
                     level: 'High',
-                    levelColor: PulseyColors.green,
+                    levelColor: primaryRed,
                   ),
                   _MetricRow(
                     value: '${(1000 * 60 / bpm).toStringAsFixed(0)} / ms',
                     name: 'Mean RR',
                     normalRange: 'Normal range: ≈ 800 ms',
                     level: bpm > 95 ? 'Moderate' : 'Normal',
-                    levelColor:
-                        bpm > 95 ? PulseyColors.amber : PulseyColors.green,
+                    levelColor: bpm > 95 ? moderateAmber : normalGreen,
                   ),
                   _MetricRow(
                     value: '${(spo2 - 25).clamp(40, 90)} / %',
                     name: 'pNN50',
                     normalRange: 'Normal range: > 50%',
                     level: 'High',
-                    levelColor: PulseyColors.green,
+                    levelColor: primaryRed,
                   ),
                   _MetricRow(
                     value: '${(bpm / 2).toStringAsFixed(0)} / %',
                     name: 'AMO',
                     normalRange: 'Normal range: < 27%',
                     level: (bpm / 2) > 40 ? 'Moderate' : 'Normal',
-                    levelColor: (bpm / 2) > 40
-                        ? PulseyColors.amber
-                        : PulseyColors.green,
+                    levelColor: (bpm / 2) > 40 ? moderateAmber : normalGreen,
                     showBottomDivider: false,
                   ),
                 ],
@@ -233,7 +238,7 @@ class ResultsPage extends StatelessWidget {
               onPressed: () => Navigator.of(context).pop(),
               style: ElevatedButton.styleFrom(
                 minimumSize: const Size(double.infinity, 58),
-                backgroundColor: PulseyColors.heart,
+                backgroundColor: primaryRed,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(30),
@@ -284,7 +289,7 @@ class _InputInfoCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: PulseyColors.heart, size: 17),
+          Icon(icon, color: Color(0xFFC50F3A), size: 17),
           const SizedBox(height: 5),
           Text(
             title,
@@ -301,7 +306,7 @@ class _InputInfoCard extends StatelessWidget {
                 child: Text(
                   value,
                   style: const TextStyle(
-                    color: PulseyColors.white,
+                    color: Color(0xFF10141C),
                     fontWeight: FontWeight.w700,
                     fontSize: 18,
                   ),
@@ -329,7 +334,7 @@ class _NoteCard extends StatelessWidget {
           Row(
             children: [
               Icon(Icons.sticky_note_2_outlined,
-                  color: PulseyColors.heart, size: 18),
+                  color: Color(0xFFC50F3A), size: 18),
               SizedBox(width: 7),
               Text(
                 'Note',
@@ -344,7 +349,7 @@ class _NoteCard extends StatelessWidget {
           Text(
             'Add your note here ...',
             style: TextStyle(
-              color: Color(0xFFC8C8CE),
+              color: Color(0xFF8E8F98),
               fontWeight: FontWeight.w500,
               fontSize: 18,
             ),
@@ -425,7 +430,7 @@ class _LegendRow extends StatelessWidget {
           child: Text(
             name,
             style: TextStyle(
-              color: PulseyColors.white,
+              color: Color(0xFF10141C),
               fontSize: 15,
               fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
             ),
@@ -434,7 +439,7 @@ class _LegendRow extends StatelessWidget {
         Text(
           range,
           style: TextStyle(
-            color: PulseyColors.white,
+            color: Color(0xFF4A2A2F),
             fontSize: 15,
             fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
           ),
@@ -467,7 +472,7 @@ class _MetricRow extends StatelessWidget {
       decoration: BoxDecoration(
         border: showBottomDivider
             ? const Border(
-                bottom: BorderSide(color: Color(0xFFEDEDF1)),
+                bottom: BorderSide(color: Color(0xFFE6DDE0)),
               )
             : null,
       ),
@@ -479,7 +484,7 @@ class _MetricRow extends StatelessWidget {
             child: Text(
               value,
               style: const TextStyle(
-                color: PulseyColors.white,
+                color: Color(0xFF10141C),
                 fontSize: 17,
                 fontWeight: FontWeight.w700,
               ),
@@ -492,7 +497,7 @@ class _MetricRow extends StatelessWidget {
                 Text(
                   name,
                   style: const TextStyle(
-                    color: PulseyColors.white,
+                    color: Color(0xFF10141C),
                     fontWeight: FontWeight.w700,
                     fontSize: 16,
                   ),
@@ -501,7 +506,7 @@ class _MetricRow extends StatelessWidget {
                 Text(
                   normalRange,
                   style: const TextStyle(
-                    color: PulseyColors.muted,
+                    color: Color(0xFF8A6E72),
                     fontWeight: FontWeight.w500,
                     fontSize: 13,
                   ),

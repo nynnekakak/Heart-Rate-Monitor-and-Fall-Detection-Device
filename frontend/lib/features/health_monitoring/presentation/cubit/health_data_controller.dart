@@ -4,7 +4,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
-import '../../data/datasources/mqtt_service.dart';
+import '../../data/datasources/realtime_service.dart';
+import '../../data/models/realtime_packets.dart';
 
 class HealthSample {
   const HealthSample({
@@ -30,16 +31,27 @@ class FallAlertEvent {
 }
 
 class HealthDataController extends ChangeNotifier {
-  HealthDataController({required MqttService mqttService})
-      : _mqttService = mqttService {
-    _mqttService.onMessage = _onIncomingMessage;
+  HealthDataController({required RealtimeService realtimeService})
+      : _realtimeService = realtimeService {
+    _realtimeService.onHealthUpdate = _handleHealthUpdate;
+    _realtimeService.onFallUpdate = _handleFallUpdate;
+    _realtimeService.onBuzzResponse = _handleBuzzResponse;
+    _realtimeService.onHealthError = _handleHealthError;
+    // Listen to connection status and last message time to update UI
+    _realtimeService.status.addListener(_onRealtimeStatusChanged);
+    _realtimeService.lastMessageAt.addListener(_onRealtimeLastMessageChanged);
     unawaited(fetchHistory());
   }
 
   static final Uri _historyUri =
-      Uri.parse('https://sever-m5z3.onrender.com/api/health/history');
+      Uri.parse('https://sever-m5z3.onrender.com/api/history');
 
-  final MqttService _mqttService;
+  final RealtimeService _realtimeService;
+  bool _realtimeConnected = false;
+  DateTime? _lastRealtimeMessage;
+
+  bool get realtimeConnected => _realtimeConnected;
+  DateTime? get lastRealtimeMessage => _lastRealtimeMessage;
   Future<void> fetchHistory() async {
     try {
       final response = await http.get(_historyUri);
@@ -57,27 +69,32 @@ class HealthDataController extends ChangeNotifier {
       final parsedAlerts = <FallAlertEvent>[];
 
       for (final item in items) {
-        final measurement = _extractMeasurementMap(item);
-        final fallMap = _extractFallMap(item);
+        final itemType = item['type']?.toString();
 
+        if (itemType == 'fall_update') {
+          final fallMap = _extractFallMap(item);
+          final fallDetected = _readBool(fallMap, ['detected']) ?? false;
+          if (fallDetected) {
+            parsedAlerts.add(
+              FallAlertEvent(
+                time: _readTimestamp(item, const {}) ?? DateTime.now(),
+                message: _alertMessageFromPayload(item, fallMap),
+              ),
+            );
+          }
+          continue;
+        }
+
+        final measurement = _extractMeasurementMap(item);
         final sample = _sampleFromMaps(
           measurementMap: measurement,
-          fallMap: fallMap,
+          fallMap: null,
           rootMap: item,
         );
         if (sample == null) {
           continue;
         }
         parsedSamples.add(sample);
-
-        if (sample.fallDetected) {
-          parsedAlerts.add(
-            FallAlertEvent(
-              time: sample.time,
-              message: _alertMessageFromPayload(item, fallMap),
-            ),
-          );
-        }
       }
 
       if (parsedSamples.isEmpty) {
@@ -260,6 +277,11 @@ class HealthDataController extends ChangeNotifier {
   int spo2 = 0;
   double temperature = 0;
   bool fallDetected = false;
+  int errorCount = 0;
+  String? lastErrorMessage;
+  String status = '';
+  String? lastBuzzStatus;
+  String? lastBuzzAction;
   DateTime? lastUpdate;
 
   final List<HealthSample> _samples = <HealthSample>[];
@@ -276,6 +298,66 @@ class HealthDataController extends ChangeNotifier {
     final values = _samples.map((sample) => sample.bpm).toList();
     if (values.length > 30) {
       return values.sublist(values.length - 30);
+    }
+    return values;
+  }
+
+  List<double> get spo2Trend {
+    final values = _samples.map((sample) => sample.spo2.toDouble()).toList();
+    if (values.length > 30) {
+      return values.sublist(values.length - 30);
+    }
+    return values;
+  }
+
+  List<double> get temperatureTrend {
+    final values = _samples.map((sample) => sample.temperature).toList();
+    if (values.length > 30) {
+      return values.sublist(values.length - 30);
+    }
+    return values;
+  }
+
+  List<double?> get currentWeekBpmAverages {
+    return _calculateCurrentWeekAverages((sample) => sample.bpm.toDouble());
+  }
+
+  List<double?> get currentWeekSpo2Averages {
+    return _calculateCurrentWeekAverages((sample) => sample.spo2.toDouble());
+  }
+
+  List<double?> get currentWeekTemperatureAverages {
+    return _calculateCurrentWeekAverages((sample) => sample.temperature);
+  }
+
+  List<double?> _calculateCurrentWeekAverages(
+      double Function(HealthSample) valueSelector) {
+    final now = DateTime.now();
+    final startOfCurrentWeek = DateTime(now.year, now.month, now.day)
+        .subtract(Duration(days: now.weekday - 1));
+
+    final grouped = <int, List<double>>{};
+    for (final sample in _samples) {
+      final sampleDate =
+          DateTime(sample.time.year, sample.time.month, sample.time.day);
+      if (!sampleDate.isBefore(startOfCurrentWeek)) {
+        final dayIndex = sampleDate.difference(startOfCurrentWeek).inDays;
+        if (dayIndex >= 0 && dayIndex < 7) {
+          grouped
+              .putIfAbsent(dayIndex, () => <double>[])
+              .add(valueSelector(sample));
+        }
+      }
+    }
+
+    final values = <double?>[];
+    for (int i = 0; i < 7; i++) {
+      if (grouped.containsKey(i)) {
+        final items = grouped[i]!;
+        values.add(items.reduce((a, b) => a + b) / items.length);
+      } else {
+        values.add(null);
+      }
     }
     return values;
   }
@@ -305,10 +387,27 @@ class HealthDataController extends ChangeNotifier {
   }
 
   int get maxBpm {
-    if (_samples.isEmpty) {
-      return 0;
-    }
+    if (_samples.isEmpty) return 0;
     return _samples.map((sample) => sample.bpm).reduce((a, b) => a > b ? a : b);
+  }
+
+  int get minBpm {
+    if (_samples.isEmpty) return 0;
+    return _samples.map((sample) => sample.bpm).reduce((a, b) => a < b ? a : b);
+  }
+
+  int get maxSpo2 {
+    if (_samples.isEmpty) return 0;
+    return _samples
+        .map((sample) => sample.spo2)
+        .reduce((a, b) => a > b ? a : b);
+  }
+
+  int get minSpo2 {
+    if (_samples.isEmpty) return 0;
+    return _samples
+        .map((sample) => sample.spo2)
+        .reduce((a, b) => a < b ? a : b);
   }
 
   double get averageSpo2 {
@@ -328,30 +427,30 @@ class HealthDataController extends ChangeNotifier {
     return total / _samples.length;
   }
 
-  void _onIncomingMessage(String _, String message) {
-    final payload = _decodePayload(message);
-    if (payload == null) {
-      return;
-    }
+  double get maxTemp {
+    if (_samples.isEmpty) return 0;
+    return _samples.map((s) => s.temperature).reduce((a, b) => a > b ? a : b);
+  }
 
-    final map = _extractMeasurementMap(payload);
-    final fallMap = _extractFallMap(payload);
+  double get minTemp {
+    if (_samples.isEmpty) return 0;
+    return _samples.map((s) => s.temperature).reduce((a, b) => a < b ? a : b);
+  }
 
-    final nextBpm = _readInt(map, ['bpm', 'heartRate', 'hr']) ?? bpm;
-    final nextSpo2 =
-        _readInt(map, ['spo2', 'spO2', 'oxygen']) ?? (spo2 == 0 ? 97 : spo2);
-    final nextTemp = _readDouble(map, ['temp', 'temperature', 'bodyTemp']) ??
-        (temperature == 0 ? 36.8 : temperature);
-    final nextFall = _readBool(
-            fallMap, ['fall_detected', 'fallDetected', 'isFall']) ??
-        _readBool(map, ['fall', 'fallDetected', 'fall_detected', 'isFall']) ??
-        false;
+  void _handleHealthUpdate(HealthUpdatePacket packet) {
+    final nextBpm = packet.data.bpm == 0 ? bpm : packet.data.bpm;
+    final nextSpo2 = packet.data.spo2 == 0
+        ? (spo2 == 0 ? 97 : spo2)
+        : packet.data.spo2.toInt();
+    final nextTemp = packet.data.temp == 0
+        ? (temperature == 0 ? 36.8 : temperature)
+        : packet.data.temp;
 
     bpm = nextBpm;
     spo2 = nextSpo2;
     temperature = nextTemp;
-    fallDetected = nextFall;
-    lastUpdate = DateTime.now();
+    status = packet.data.status;
+    lastUpdate = packet.data.timestamp ?? DateTime.now();
 
     _samples.add(
       HealthSample(
@@ -366,33 +465,64 @@ class HealthDataController extends ChangeNotifier {
       _samples.removeAt(0);
     }
 
-    if (fallDetected) {
-      final messageText = _alertMessageFromPayload(payload, fallMap);
-      final shouldAppend = _alerts.isEmpty ||
-          DateTime.now().difference(_alerts.first.time).inSeconds >= 5;
-      if (shouldAppend) {
-        _alerts.insert(
-          0,
-          FallAlertEvent(
-            time: DateTime.now(),
-            message: messageText,
-          ),
-        );
-      }
-    }
     notifyListeners();
   }
 
-  Map<String, dynamic>? _decodePayload(String message) {
-    try {
-      final decoded = jsonDecode(message);
-      if (decoded is Map<String, dynamic>) {
-        return decoded;
-      }
-      return null;
-    } catch (_) {
-      return null;
+  void _onRealtimeStatusChanged() {
+    final connected =
+        _realtimeService.status.value == RealtimeConnectionStatus.connected;
+    if (connected != _realtimeConnected) {
+      _realtimeConnected = connected;
+      notifyListeners();
     }
+  }
+
+  void _onRealtimeLastMessageChanged() {
+    final value = _realtimeService.lastMessageAt.value;
+    if (value != _lastRealtimeMessage) {
+      _lastRealtimeMessage = value;
+      notifyListeners();
+    }
+  }
+
+  void _handleFallUpdate(FallUpdatePacket packet) {
+    fallDetected = packet.fall.detected;
+    final shouldAppend = _alerts.isEmpty ||
+        DateTime.now().difference(_alerts.first.time).inSeconds >= 5;
+    if (packet.fall.detected && shouldAppend) {
+      _alerts.insert(
+        0,
+        FallAlertEvent(
+          time: packet.serverTimestamp ?? DateTime.now(),
+          message:
+              'Té ngã xác nhận (độ tin cậy ${packet.fall.confidence.toStringAsFixed(2)})',
+        ),
+      );
+    }
+    lastUpdate = packet.serverTimestamp ?? DateTime.now();
+    notifyListeners();
+  }
+
+  void _handleBuzzResponse(BuzzResponsePacket packet) {
+    lastBuzzStatus = packet.status;
+    lastBuzzAction = packet.action;
+    notifyListeners();
+  }
+
+  void _handleHealthError(HealthErrorPacket packet) {
+    errorCount += 1;
+    lastErrorMessage = packet.message;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    try {
+      _realtimeService.status.removeListener(_onRealtimeStatusChanged);
+      _realtimeService.lastMessageAt
+          .removeListener(_onRealtimeLastMessageChanged);
+    } catch (_) {}
+    super.dispose();
   }
 
   int? _readInt(Map<String, dynamic> data, List<String> keys) {
