@@ -152,12 +152,6 @@ class _FallAlertPageState extends State<FallAlertPage> {
     final hasActiveAlert = controller.fallDetected || _simulatedAlert;
     final spo2 = controller.spo2Display;
     final signalPercent = spo2.clamp(0, 100) / 100;
-    final accelX = hasActiveAlert ? 0.83 : 0.12;
-    final accelY = hasActiveAlert ? 10.03 : 9.68;
-    final accelZ = hasActiveAlert ? -0.78 : 0.64;
-    final gyroX = hasActiveAlert ? 3.72 : 0.23;
-    final gyroY = hasActiveAlert ? -1.48 : -2.55;
-    final gyroZ = hasActiveAlert ? -1.56 : -3.99;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
@@ -184,7 +178,7 @@ class _FallAlertPageState extends State<FallAlertPage> {
                   Text(
                     'Pulsey',
                     style: TextStyle(
-                      color: Color(0xFFEA1D4A),
+                      color: const Color(0xFFEA1D4A),
                       fontSize: 22 * scale,
                       fontWeight: FontWeight.w800,
                     ),
@@ -193,7 +187,7 @@ class _FallAlertPageState extends State<FallAlertPage> {
                     onPressed: () {},
                     icon: Icon(
                       Icons.notifications,
-                      color: Color(0xFFEA1D4A),
+                      color: const Color(0xFFEA1D4A),
                       size: 22 * scale,
                     ),
                   ),
@@ -398,79 +392,6 @@ class _FallAlertPageState extends State<FallAlertPage> {
                         fontWeight: FontWeight.w500,
                         fontSize: compact ? 11.5 : 12.5,
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              SizedBox(height: 12 * scale),
-              PulseyCard(
-                padding: EdgeInsets.fromLTRB(
-                    11 * scale, 11 * scale, 11 * scale, 11 * scale),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'DỮ LIỆU CẢM BIẾN (THỜI GIAN THỰC)',
-                      style: TextStyle(
-                        color: const Color(0xFF3D282B),
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.8,
-                        fontSize: compact ? 12 : 13,
-                      ),
-                    ),
-                    SizedBox(height: 12 * scale),
-                    const _SensorSectionHeader(
-                      title: 'Gia tốc kế',
-                      unit: 'm/s²',
-                    ),
-                    SizedBox(height: 8 * scale),
-                    _SensorBarRow(
-                      axis: 'X',
-                      value: accelX,
-                      denominator: 12,
-                      barColor: const Color(0xFFE6234C),
-                    ),
-                    SizedBox(height: 8 * scale),
-                    _SensorBarRow(
-                      axis: 'Y',
-                      value: accelY,
-                      denominator: 12,
-                      barColor: const Color(0xFFE6234C),
-                    ),
-                    SizedBox(height: 8 * scale),
-                    _SensorBarRow(
-                      axis: 'Z',
-                      value: accelZ,
-                      denominator: 12,
-                      barColor: const Color(0xFFE6234C),
-                    ),
-                    SizedBox(height: 12 * scale),
-                    const Divider(height: 1, color: Color(0xFFDADADA)),
-                    SizedBox(height: 12 * scale),
-                    const _SensorSectionHeader(
-                      title: 'Con quay hồi chuyển',
-                      unit: 'deg/s',
-                    ),
-                    SizedBox(height: 8 * scale),
-                    _SensorBarRow(
-                      axis: 'X',
-                      value: gyroX,
-                      denominator: 8,
-                      barColor: const Color(0xFF007834),
-                    ),
-                    SizedBox(height: 8 * scale),
-                    _SensorBarRow(
-                      axis: 'Y',
-                      value: gyroY,
-                      denominator: 8,
-                      barColor: const Color(0xFF007834),
-                    ),
-                    SizedBox(height: 8 * scale),
-                    _SensorBarRow(
-                      axis: 'Z',
-                      value: gyroZ,
-                      denominator: 8,
-                      barColor: const Color(0xFF007834),
                     ),
                   ],
                 ),
@@ -730,104 +651,6 @@ class _FallAlertPageState extends State<FallAlertPage> {
               ),
             ),
           ),
-      ],
-    );
-  }
-}
-
-class _SensorSectionHeader extends StatelessWidget {
-  const _SensorSectionHeader({required this.title, required this.unit});
-
-  final String title;
-  final String unit;
-
-  @override
-  Widget build(BuildContext context) {
-    final compact = MediaQuery.sizeOf(context).width < 420;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Expanded(
-          child: Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: const Color(0xFF151922),
-              fontWeight: FontWeight.w700,
-              fontSize: compact ? 20 / 1.4 : 22 / 1.4,
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          unit,
-          style: TextStyle(
-            color: const Color(0xFF4B2F33),
-            fontWeight: FontWeight.w500,
-            fontSize: compact ? 14 : 16,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _SensorBarRow extends StatelessWidget {
-  const _SensorBarRow({
-    required this.axis,
-    required this.value,
-    required this.denominator,
-    required this.barColor,
-  });
-
-  final String axis;
-  final double value;
-  final double denominator;
-  final Color barColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final compact = MediaQuery.sizeOf(context).width < 420;
-    final percent = (value.abs() / denominator).clamp(0.02, 1.0).toDouble();
-    return Row(
-      children: [
-        SizedBox(
-          width: compact ? 14 : 18,
-          child: Text(
-            axis,
-            style: TextStyle(
-              color: const Color(0xFF171B23),
-              fontWeight: FontWeight.w600,
-              fontSize: compact ? 16.5 : 18,
-            ),
-          ),
-        ),
-        SizedBox(width: compact ? 8 : 10),
-        Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: percent,
-              minHeight: compact ? 7 : 8,
-              backgroundColor: const Color(0xFFD0D3D8),
-              valueColor: AlwaysStoppedAnimation<Color>(barColor),
-            ),
-          ),
-        ),
-        SizedBox(width: compact ? 8 : 10),
-        SizedBox(
-          width: compact ? 44 : 52,
-          child: Text(
-            value.toStringAsFixed(2),
-            textAlign: TextAlign.right,
-            style: TextStyle(
-              color: const Color(0xFF3B2327),
-              fontWeight: FontWeight.w500,
-              fontSize: compact ? 12.5 : 14,
-            ),
-          ),
-        ),
       ],
     );
   }
