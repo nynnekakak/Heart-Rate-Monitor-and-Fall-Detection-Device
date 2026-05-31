@@ -1230,7 +1230,10 @@ class _TempSheetWidget extends StatelessWidget {
                 ],
               ),
               child: SizedBox(
-                height: 200,
+                height: (MediaQuery.sizeOf(context).height * 0.24).clamp(
+                  190.0,
+                  240.0,
+                ),
                 child: _RawTempDotChart(values: data),
               ),
             ),
@@ -1330,121 +1333,185 @@ class _RawTempDotChart extends StatelessWidget {
     final validData = data.whereType<double>().toList();
     const dayLabels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
-    // dynamic Y-axis to avoid dots touching the edges
+    // Dynamic Y-axis with decimal ticks so small temperature changes are visible.
     final dataMin =
         validData.isEmpty ? 36.6 : validData.reduce((a, b) => a < b ? a : b);
     final dataMax =
         validData.isEmpty ? 36.8 : validData.reduce((a, b) => a > b ? a : b);
-    final pad = 1.0; // padding degrees to avoid clipping
-    // round down/up to whole numbers for tidy axis ticks
-    final minY = ((dataMin - pad).floor()).toDouble();
-    final maxY = ((dataMax + pad).ceil()).toDouble();
-    final axisRange = maxY - minY;
-    final interval = (axisRange / 4) > 0 ? (axisRange / 4) : 1.0;
+    const minVisibleRange = 1.0;
+    final variation = dataMax - dataMin;
+    final padding =
+        (variation <= 0.4 ? 0.4 : variation * 0.35).clamp(0.25, 1.2).toDouble();
+    var minY = _roundDownToStep(dataMin - padding, 0.2);
+    var maxY = _roundUpToStep(dataMax + padding, 0.2);
+    if (maxY - minY < minVisibleRange) {
+      final center = (dataMin + dataMax) / 2;
+      minY = _roundDownToStep(center - minVisibleRange / 2, 0.2);
+      maxY = _roundUpToStep(center + minVisibleRange / 2, 0.2);
+    }
 
-    return LineChart(
-      LineChartData(
-        minX: 0,
-        maxX: 6,
-        minY: minY,
-        maxY: maxY,
-        gridData: FlGridData(
-          show: true,
-          drawVerticalLine: false,
-          horizontalInterval: interval,
-          getDrawingHorizontalLine: (value) {
-            return FlLine(color: const Color(0xFFE2E1E5), strokeWidth: 1);
-          },
-        ),
-        rangeAnnotations: RangeAnnotations(
-          horizontalRangeAnnotations: [
-            HorizontalRangeAnnotation(
-              y1: 36.8,
-              y2: 37.2,
-              color: const Color(0xFFBEECCF).withValues(alpha: 0.25),
-            ),
-          ],
-        ),
-        borderData: FlBorderData(show: false),
-        titlesData: FlTitlesData(
-          topTitles:
-              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          rightTitles:
-              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          leftTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              reservedSize: 44,
-              interval: 1,
-              getTitlesWidget: (value, meta) {
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: Text(
-                    '${value.toInt()}°',
-                    style: const TextStyle(
-                        color: Color(0xFF6B6B6B),
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600),
-                  ),
-                );
-              },
-            ),
-          ),
-          bottomTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              reservedSize: 40,
-              interval: 1,
-              getTitlesWidget: (value, meta) {
-                final index = value.toInt();
-                if (index >= 0 && index < dayLabels.length) {
-                  final isHighlight = index == DateTime.now().weekday - 1;
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      dayLabels[index],
-                      style: TextStyle(
-                        color: isHighlight
-                            ? const Color(0xFFC50F3A)
-                            : const Color(0xFF4A4A52),
-                        fontSize: 13,
-                        fontWeight:
-                            isHighlight ? FontWeight.w800 : FontWeight.w600,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      softWrap: false,
-                    ),
-                  );
-                }
-                return const SizedBox.shrink();
-              },
-            ),
-          ),
-        ),
-        lineBarsData: [
-          LineChartBarData(
-            spots: data
-                .asMap()
-                .entries
-                .where((e) => e.value != null)
-                .map((e) => FlSpot(e.key.toDouble(), e.value!))
-                .toList(),
-            isCurved: false,
-            color: Colors.transparent, // Hide line
-            dotData: FlDotData(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final chartHeight =
+            constraints.maxHeight.isFinite ? constraints.maxHeight : 190.0;
+        final maxLabelCount = (chartHeight / 54).floor().clamp(3, 5);
+        final yAxisTicks = _buildYAxisTicks(minY, maxY, maxLabelCount);
+        final gridInterval =
+            yAxisTicks.length > 1 ? yAxisTicks[1] - yAxisTicks[0] : 1.0;
+
+        return LineChart(
+          LineChartData(
+            minX: 0,
+            maxX: 6,
+            minY: minY,
+            maxY: maxY,
+            gridData: FlGridData(
               show: true,
-              getDotPainter: (spot, percent, barData, index) {
-                return FlDotCirclePainter(
-                  radius: 4,
-                  color: const Color(0xFFC50F3A),
-                  strokeWidth: 0,
-                );
+              drawVerticalLine: false,
+              horizontalInterval: gridInterval,
+              getDrawingHorizontalLine: (value) {
+                return FlLine(color: const Color(0xFFE2E1E5), strokeWidth: 1);
               },
             ),
+            rangeAnnotations: RangeAnnotations(
+              horizontalRangeAnnotations: [
+                HorizontalRangeAnnotation(
+                  y1: 36.8,
+                  y2: 37.2,
+                  color: const Color(0xFFBEECCF).withValues(alpha: 0.25),
+                ),
+              ],
+            ),
+            borderData: FlBorderData(show: false),
+            titlesData: FlTitlesData(
+              topTitles:
+                  const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+              rightTitles:
+                  const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+              leftTitles: AxisTitles(
+                sideTitles: SideTitles(
+                  showTitles: true,
+                  reservedSize: 52,
+                  interval: 0.1,
+                  getTitlesWidget: (value, meta) {
+                    final labelValue = _roundToStep(value, 0.1);
+                    final shouldShow = yAxisTicks.any(
+                      (tick) => (tick - labelValue).abs() < 0.01,
+                    );
+                    if (!shouldShow) {
+                      return const SizedBox.shrink();
+                    }
+
+                    return SideTitleWidget(
+                      axisSide: meta.axisSide,
+                      space: 8,
+                      child: Text(
+                        _formatTemperatureTick(labelValue),
+                        maxLines: 1,
+                        softWrap: false,
+                        style: const TextStyle(
+                          color: Color(0xFF6B6B6B),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        textAlign: TextAlign.right,
+                      ),
+                    );
+                  },
+                ),
+              ),
+              bottomTitles: AxisTitles(
+                sideTitles: SideTitles(
+                  showTitles: true,
+                  reservedSize: 40,
+                  interval: 1,
+                  getTitlesWidget: (value, meta) {
+                    final index = value.toInt();
+                    if (index >= 0 && index < dayLabels.length) {
+                      final isHighlight = index == DateTime.now().weekday - 1;
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          dayLabels[index],
+                          style: TextStyle(
+                            color: isHighlight
+                                ? const Color(0xFFC50F3A)
+                                : const Color(0xFF4A4A52),
+                            fontSize: 13,
+                            fontWeight:
+                                isHighlight ? FontWeight.w800 : FontWeight.w600,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          softWrap: false,
+                        ),
+                      );
+                    }
+                    return const SizedBox.shrink();
+                  },
+                ),
+              ),
+            ),
+            lineBarsData: [
+              LineChartBarData(
+                spots: data
+                    .asMap()
+                    .entries
+                    .where((e) => e.value != null)
+                    .map((e) => FlSpot(e.key.toDouble(), e.value!))
+                    .toList(),
+                isCurved: false,
+                color: Colors.transparent, // Hide line
+                dotData: FlDotData(
+                  show: true,
+                  getDotPainter: (spot, percent, barData, index) {
+                    return FlDotCirclePainter(
+                      radius: 4,
+                      color: const Color(0xFFC50F3A),
+                      strokeWidth: 0,
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
+  }
+
+  List<double> _buildYAxisTicks(double minY, double maxY, int maxLabelCount) {
+    final count = maxLabelCount.clamp(2, 5);
+    if (maxY <= minY || count <= 1) {
+      return [maxY];
+    }
+
+    final ticks = <double>[];
+    for (var i = 0; i < count; i++) {
+      final ratio = i / (count - 1);
+      ticks.add(_roundToStep(minY + (maxY - minY) * ratio, 0.1));
+    }
+
+    return ticks.toSet().toList()..sort();
+  }
+
+  double _roundDownToStep(double value, double step) {
+    return (value / step).floor() * step;
+  }
+
+  double _roundUpToStep(double value, double step) {
+    return (value / step).ceil() * step;
+  }
+
+  double _roundToStep(double value, double step) {
+    return ((value / step).round() * step).toDouble();
+  }
+
+  String _formatTemperatureTick(double value) {
+    final rounded = _roundToStep(value, 0.1);
+    if ((rounded - rounded.round()).abs() < 0.01) {
+      return '${rounded.round()}°';
+    }
+    return '${rounded.toStringAsFixed(1)}°';
   }
 }
