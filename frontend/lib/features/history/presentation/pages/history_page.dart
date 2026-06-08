@@ -4,10 +4,14 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../../health_monitoring/presentation/cubit/health_data_controller.dart';
 import '../../../../../shared/widgets/pulsey_ui.dart';
+import '../../../health_monitoring/presentation/cubit/health_data_controller.dart';
 
 enum _HistoryTab { week, month, year }
+
+const _lowBpmThreshold = 60;
+const _highBpmThreshold = 100;
+const _abnormalMinDuration = Duration(minutes: 5);
 
 class HistoryPage extends StatefulWidget {
   const HistoryPage({super.key});
@@ -18,6 +22,7 @@ class HistoryPage extends StatefulWidget {
 
 class _HistoryPageState extends State<HistoryPage> {
   _HistoryTab _activeTab = _HistoryTab.week;
+  DateTime _anchorDate = DateTime.now();
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +43,7 @@ class _HistoryPageState extends State<HistoryPage> {
           ),
           const SizedBox(height: 8),
           const Text(
-            'Theo dõi nhịp tim và sức khỏe của bạn.',
+            'Dữ liệu được lưu local theo thời gian đo.',
             style: TextStyle(
               color: PulseyColors.muted,
               fontWeight: FontWeight.w600,
@@ -48,6 +53,14 @@ class _HistoryPageState extends State<HistoryPage> {
           _HistoryRangeSegment(
             activeTab: _activeTab,
             onChanged: (tab) => setState(() => _activeTab = tab),
+          ),
+          const SizedBox(height: 12),
+          _HistoryPeriodPicker(
+            label: viewModel.periodLabel,
+            canGoNext: _canMoveNext(),
+            onPrevious: () => setState(() => _anchorDate = _shiftAnchor(-1)),
+            onNext: () => setState(() => _anchorDate = _shiftAnchor(1)),
+            onPickDate: () => _pickAnchorDate(context),
           ),
           const SizedBox(height: 14),
           _HistoryAverageCard(value: viewModel.averageBpmLabel),
@@ -101,31 +114,19 @@ class _HistoryPageState extends State<HistoryPage> {
             ),
           ),
           const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                viewModel.detailSectionTitle,
-                style: const TextStyle(
-                  color: PulseyColors.white,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 16,
-                ),
-              ),
-              const Text(
-                'XEM TẤT CẢ',
-                style: TextStyle(
-                  color: Color(0xFFE93A50),
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
+          Text(
+            viewModel.detailSectionTitle,
+            style: const TextStyle(
+              color: PulseyColors.white,
+              fontWeight: FontWeight.w800,
+              fontSize: 16,
+            ),
           ),
           const SizedBox(height: 10),
           if (viewModel.details.isEmpty)
             const PulseyCard(
               child: Text(
-                'Chưa có dữ liệu. Hãy gửi dữ liệu từ server để bắt đầu theo dõi.',
+                'Chưa có dữ liệu trong mốc thời gian này.',
                 style: TextStyle(
                   color: PulseyColors.muted,
                   fontWeight: FontWeight.w600,
@@ -145,9 +146,15 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   _HistoryViewModel _buildViewModel(HealthDataController controller) {
-    final now = DateTime.now();
-    final periodSamples = _samplesByTab(controller.samples, now, _activeTab);
-    final chartData = _chartDataByTab(periodSamples, now, _activeTab);
+    final period = _periodForTab(_anchorDate, _activeTab);
+    final periodSamples = controller.samples
+        .where((sample) =>
+            !sample.time.isBefore(period.start) &&
+            sample.time.isBefore(period.end))
+        .toList()
+      ..sort((a, b) => a.time.compareTo(b.time));
+    final chartData = _chartDataByTab(periodSamples, period, _activeTab);
+    final episodes = _detectAbnormalEpisodes(periodSamples);
 
     final average = periodSamples.isEmpty
         ? 0.0
@@ -161,6 +168,7 @@ class _HistoryPageState extends State<HistoryPage> {
         : periodSamples.map((sample) => sample.bpm).reduce(math.min);
 
     return _HistoryViewModel(
+      periodLabel: _periodLabel(period, _activeTab),
       averageBpmLabel:
           periodSamples.isEmpty ? '--' : average.toStringAsFixed(0),
       maxBpmLabel: periodSamples.isEmpty ? '--' : '$max',
@@ -168,52 +176,87 @@ class _HistoryPageState extends State<HistoryPage> {
       chartTitle: _chartTitleByTab(_activeTab),
       chartValues: chartData.values,
       chartLabels: chartData.labels,
-      detailSectionTitle: _detailTitleByTab(_activeTab),
-      details: _detailItemsByTab(periodSamples, now, _activeTab),
+      detailSectionTitle:
+          'Chi tiết (${_abnormalMinDuration.inMinutes} phút trở lên)',
+      details: _detailItemsByTab(periodSamples, episodes, period, _activeTab),
     );
   }
 
-  List<HealthSample> _samplesByTab(
-    List<HealthSample> all,
-    DateTime now,
-    _HistoryTab tab,
-  ) {
-    if (all.isEmpty) {
-      return const <HealthSample>[];
-    }
-
-    final start = switch (tab) {
-      _HistoryTab.week => DateTime(now.year, now.month, now.day)
-          .subtract(const Duration(days: 6)),
-      _HistoryTab.month => DateTime(now.year, now.month, now.day)
-          .subtract(const Duration(days: 29)),
-      _HistoryTab.year => DateTime(now.year - 1, now.month, now.day),
+  _HistoryPeriod _periodForTab(DateTime anchor, _HistoryTab tab) {
+    return switch (tab) {
+      _HistoryTab.week => () {
+          final startOfDay = DateTime(anchor.year, anchor.month, anchor.day);
+          final start = startOfDay.subtract(Duration(days: anchor.weekday - 1));
+          return _HistoryPeriod(start, start.add(const Duration(days: 7)));
+        }(),
+      _HistoryTab.month => () {
+          final start = DateTime(anchor.year, anchor.month);
+          return _HistoryPeriod(start, DateTime(anchor.year, anchor.month + 1));
+        }(),
+      _HistoryTab.year => () {
+          final start = DateTime(anchor.year);
+          return _HistoryPeriod(start, DateTime(anchor.year + 1));
+        }(),
     };
+  }
 
-    return all.where((sample) => !sample.time.isBefore(start)).toList();
+  bool _canMoveNext() {
+    final nextPeriod = _periodForTab(_shiftAnchor(1), _activeTab);
+    final today = DateTime.now();
+    return !nextPeriod.start
+        .isAfter(DateTime(today.year, today.month, today.day));
+  }
+
+  DateTime _shiftAnchor(int direction) {
+    return switch (_activeTab) {
+      _HistoryTab.week => _anchorDate.add(Duration(days: 7 * direction)),
+      _HistoryTab.month =>
+        _clampedDate(_anchorDate.year, _anchorDate.month + direction),
+      _HistoryTab.year =>
+        _clampedDate(_anchorDate.year + direction, _anchorDate.month),
+    };
+  }
+
+  DateTime _clampedDate(int year, int month) {
+    final lastDay = DateTime(year, month + 1, 0).day;
+    return DateTime(year, month, math.min(_anchorDate.day, lastDay));
+  }
+
+  Future<void> _pickAnchorDate(BuildContext context) async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _anchorDate,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now(),
+    );
+    if (picked == null) {
+      return;
+    }
+    setState(() => _anchorDate = picked);
   }
 
   _HistoryChartData _chartDataByTab(
     List<HealthSample> samples,
-    DateTime now,
+    _HistoryPeriod period,
     _HistoryTab tab,
   ) {
     return switch (tab) {
-      _HistoryTab.week => _buildWeeklyChart(samples, now),
-      _HistoryTab.month => _buildMonthlyChart(samples, now),
-      _HistoryTab.year => _buildYearlyChart(samples, now),
+      _HistoryTab.week => _buildWeeklyChart(samples, period),
+      _HistoryTab.month => _buildMonthlyChart(samples, period),
+      _HistoryTab.year => _buildYearlyChart(samples, period),
     };
   }
 
   _HistoryChartData _buildWeeklyChart(
-      List<HealthSample> samples, DateTime now) {
-    final baseDate = DateTime(now.year, now.month, now.day);
+    List<HealthSample> samples,
+    _HistoryPeriod period,
+  ) {
     final labels = <String>[];
     final values = <double>[];
     final dailyAgg = _aggregateByDay(samples);
 
-    for (var offset = 6; offset >= 0; offset--) {
-      final day = baseDate.subtract(Duration(days: offset));
+    for (var offset = 0; offset < 7; offset++) {
+      final day = period.start.add(Duration(days: offset));
       final key = DateTime(day.year, day.month, day.day);
       values.add(_avgFromAgg(dailyAgg[key]));
       labels.add(_weekdayLabel(day.weekday));
@@ -223,21 +266,22 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   _HistoryChartData _buildMonthlyChart(
-      List<HealthSample> samples, DateTime now) {
-    final start = DateTime(now.year, now.month, now.day).subtract(
-      const Duration(days: 27),
-    );
-
-    const labels = ['W1', 'W2', 'W3', 'W4'];
-    final values = List<double>.filled(4, 0);
+    List<HealthSample> samples,
+    _HistoryPeriod period,
+  ) {
+    final labels = <String>[];
+    final values = <double>[];
     final dailyAgg = _aggregateByDay(samples);
+    var bucketStart = period.start;
+    var index = 1;
 
-    for (var i = 0; i < 4; i++) {
-      final bucketStart = start.add(Duration(days: i * 7));
+    while (bucketStart.isBefore(period.end)) {
       final bucketEnd = bucketStart.add(const Duration(days: 7));
-      values[i] = _avgFromAgg(
-        _aggregateRange(dailyAgg, bucketStart, bucketEnd),
-      );
+      values
+          .add(_avgFromAgg(_aggregateRange(dailyAgg, bucketStart, bucketEnd)));
+      labels.add('T$index');
+      bucketStart = bucketEnd;
+      index += 1;
     }
 
     return _HistoryChartData(values: values, labels: labels);
@@ -245,17 +289,196 @@ class _HistoryPageState extends State<HistoryPage> {
 
   _HistoryChartData _buildYearlyChart(
     List<HealthSample> samples,
-    DateTime now,
+    _HistoryPeriod period,
   ) {
-    final labels = List<String>.generate(12, (index) => 'T${index + 1}');
+    const labels = [
+      'T1',
+      'T2',
+      'T3',
+      'T4',
+      'T5',
+      'T6',
+      'T7',
+      'T8',
+      'T9',
+      'T10',
+      'T11',
+      'T12',
+    ];
     final values = List<double>.filled(12, 0);
-    final monthAgg = _aggregateByMonth(samples, now.year);
+    final monthAgg = _aggregateByMonth(samples, period.start.year);
 
     for (var month = 1; month <= 12; month++) {
       values[month - 1] = _avgFromAgg(monthAgg[month]);
     }
 
     return _HistoryChartData(values: values, labels: labels);
+  }
+
+  List<_HistoryEpisode> _detectAbnormalEpisodes(List<HealthSample> samples) {
+    final episodes = <_HistoryEpisode>[];
+    if (samples.isEmpty) {
+      return episodes;
+    }
+
+    _AbnormalKind? activeKind;
+    HealthSample? startSample;
+    HealthSample? previousSample;
+    var peakBpm = 0;
+
+    void closeEpisode(HealthSample endSample) {
+      final kind = activeKind;
+      final start = startSample;
+      if (kind == null || start == null) {
+        return;
+      }
+      final duration = endSample.time.difference(start.time);
+      if (duration >= _abnormalMinDuration) {
+        episodes.add(
+          _HistoryEpisode(
+            kind: kind,
+            start: start.time,
+            end: endSample.time,
+            peakBpm: peakBpm,
+          ),
+        );
+      }
+    }
+
+    for (final sample in samples) {
+      final kind = _abnormalKind(sample.bpm);
+      if (kind == null) {
+        if (activeKind != null && previousSample != null) {
+          closeEpisode(previousSample);
+        }
+        activeKind = null;
+        startSample = null;
+        previousSample = sample;
+        continue;
+      }
+
+      if (activeKind == null || activeKind != kind) {
+        if (activeKind != null && previousSample != null) {
+          closeEpisode(previousSample);
+        }
+        activeKind = kind;
+        startSample = sample;
+        peakBpm = sample.bpm;
+      } else if (kind == _AbnormalKind.high) {
+        peakBpm = math.max(peakBpm, sample.bpm);
+      } else {
+        peakBpm = math.min(peakBpm, sample.bpm);
+      }
+      previousSample = sample;
+    }
+
+    if (activeKind != null && previousSample != null) {
+      closeEpisode(previousSample);
+    }
+    return episodes;
+  }
+
+  _AbnormalKind? _abnormalKind(int bpm) {
+    if (bpm > _highBpmThreshold) {
+      return _AbnormalKind.high;
+    }
+    if (bpm < _lowBpmThreshold) {
+      return _AbnormalKind.low;
+    }
+    return null;
+  }
+
+  List<_HistoryDetailItem> _detailItemsByTab(
+    List<HealthSample> samples,
+    List<_HistoryEpisode> episodes,
+    _HistoryPeriod period,
+    _HistoryTab tab,
+  ) {
+    final warningItems = episodes.reversed.map(_episodeDetailItem).take(12);
+    final normalItems = switch (tab) {
+      _HistoryTab.week => _buildDailyContextDetails(samples, period).take(4),
+      _HistoryTab.month => _buildWeeklyContextDetails(samples, period).take(4),
+      _HistoryTab.year => _buildMonthlyContextDetails(samples, period).take(4),
+    };
+
+    return [...warningItems, ...normalItems];
+  }
+
+  _HistoryDetailItem _episodeDetailItem(_HistoryEpisode episode) {
+    final isHigh = episode.kind == _AbnormalKind.high;
+    return _HistoryDetailItem(
+      title: isHigh ? 'Cảnh báo nhịp tim cao' : 'Cảnh báo nhịp tim thấp',
+      subtitle:
+          '${_formatRange(episode.start, episode.end)} • kéo dài ${_formatDuration(episode.duration)}',
+      value: '${episode.peakBpm}',
+      isWarning: true,
+    );
+  }
+
+  List<_HistoryDetailItem> _buildDailyContextDetails(
+    List<HealthSample> samples,
+    _HistoryPeriod period,
+  ) {
+    final dailyAgg = _aggregateByDay(samples);
+    final items = <_HistoryDetailItem>[];
+    for (var offset = 6; offset >= 0; offset--) {
+      final day = period.start.add(Duration(days: offset));
+      final key = DateTime(day.year, day.month, day.day);
+      final agg = dailyAgg[key];
+      if (agg == null || agg.count == 0) {
+        continue;
+      }
+      items.add(_contextItem(_weekdayText(day.weekday), agg));
+    }
+    return items;
+  }
+
+  List<_HistoryDetailItem> _buildWeeklyContextDetails(
+    List<HealthSample> samples,
+    _HistoryPeriod period,
+  ) {
+    final dailyAgg = _aggregateByDay(samples);
+    final items = <_HistoryDetailItem>[];
+    var bucketStart = period.start;
+    var index = 1;
+    while (bucketStart.isBefore(period.end)) {
+      final agg = _aggregateRange(
+        dailyAgg,
+        bucketStart,
+        bucketStart.add(const Duration(days: 7)),
+      );
+      if (agg.count > 0) {
+        items.add(_contextItem('Tuần $index', agg));
+      }
+      bucketStart = bucketStart.add(const Duration(days: 7));
+      index += 1;
+    }
+    return items.reversed.toList();
+  }
+
+  List<_HistoryDetailItem> _buildMonthlyContextDetails(
+    List<HealthSample> samples,
+    _HistoryPeriod period,
+  ) {
+    final monthAgg = _aggregateByMonth(samples, period.start.year);
+    final items = <_HistoryDetailItem>[];
+    for (var month = 12; month >= 1; month--) {
+      final agg = monthAgg[month];
+      if (agg == null || agg.count == 0) {
+        continue;
+      }
+      items.add(_contextItem('Tháng $month', agg));
+    }
+    return items;
+  }
+
+  _HistoryDetailItem _contextItem(String title, _HistoryAggregate agg) {
+    return _HistoryDetailItem(
+      title: title,
+      subtitle: 'Ngữ cảnh bình thường • ${agg.count} mẫu',
+      value: _avgFromAgg(agg).toStringAsFixed(0),
+      isWarning: false,
+    );
   }
 
   Map<DateTime, _HistoryAggregate> _aggregateByDay(List<HealthSample> samples) {
@@ -309,137 +532,53 @@ class _HistoryPageState extends State<HistoryPage> {
     return agg.total / agg.count;
   }
 
-  List<_HistoryDetailItem> _detailItemsByTab(
-    List<HealthSample> samples,
-    DateTime now,
-    _HistoryTab tab,
-  ) {
-    return switch (tab) {
-      _HistoryTab.week => _buildWeeklyDetails(samples, now),
-      _HistoryTab.month => _buildMonthlyDetails(samples, now),
-      _HistoryTab.year => _buildYearlyDetails(samples),
-    };
-  }
-
-  List<_HistoryDetailItem> _buildWeeklyDetails(
-    List<HealthSample> samples,
-    DateTime now,
-  ) {
-    return samples.reversed.take(15).map((sample) {
-      final isHigh = sample.bpm >= 100;
-      return _HistoryDetailItem(
-        title: _relativeDayLabel(sample.time, now),
-        subtitle: isHigh ? 'Cảnh báo cao (${sample.bpm} BPM)' : 'Bình thường',
-        value: '${sample.bpm}',
-        isWarning: isHigh,
-      );
-    }).toList();
-  }
-
-  List<_HistoryDetailItem> _buildMonthlyDetails(
-    List<HealthSample> samples,
-    DateTime now,
-  ) {
-    if (samples.isEmpty) {
-      return const [];
-    }
-
-    final start = DateTime(now.year, now.month, now.day).subtract(
-      const Duration(days: 27),
-    );
-
-    final items = <_HistoryDetailItem>[];
-    for (var i = 0; i < 4; i++) {
-      final bucketStart = start.add(Duration(days: i * 7));
-      final bucketEnd = bucketStart.add(const Duration(days: 7));
-      final weekItems = samples
-          .where((sample) =>
-              !sample.time.isBefore(bucketStart) &&
-              sample.time.isBefore(bucketEnd))
-          .toList();
-
-      if (weekItems.isEmpty) {
-        continue;
-      }
-
-      final avg = weekItems.map((item) => item.bpm).reduce((a, b) => a + b) /
-          weekItems.length;
-      final highCount = weekItems.where((item) => item.bpm >= 100).length;
-
-      items.add(
-        _HistoryDetailItem(
-          title: 'Tuần ${i + 1}',
-          subtitle: highCount > 0
-              ? '$highCount lần cảnh báo cao trong tuần'
-              : 'Nhịp tim ổn định',
-          value: avg.toStringAsFixed(0),
-          isWarning: highCount > 0,
-        ),
-      );
-    }
-
-    return items.reversed.toList();
-  }
-
-  List<_HistoryDetailItem> _buildYearlyDetails(List<HealthSample> samples) {
-    if (samples.isEmpty) {
-      return const [];
-    }
-
-    final items = <_HistoryDetailItem>[];
-    for (var month = 1; month <= 12; month++) {
-      final monthItems =
-          samples.where((sample) => sample.time.month == month).toList();
-      if (monthItems.isEmpty) {
-        continue;
-      }
-
-      final avg = monthItems.map((item) => item.bpm).reduce((a, b) => a + b) /
-          monthItems.length;
-      final max = monthItems.map((item) => item.bpm).reduce(math.max);
-
-      items.add(
-        _HistoryDetailItem(
-          title: 'Tháng $month',
-          subtitle:
-              max >= 100 ? 'Có nhịp tim cao, cần theo dõi' : 'Dữ liệu ổn định',
-          value: avg.toStringAsFixed(0),
-          isWarning: max >= 100,
-        ),
-      );
-    }
-
-    return items.reversed.toList();
-  }
-
   String _chartTitleByTab(_HistoryTab tab) {
     return switch (tab) {
-      _HistoryTab.week => 'Biểu đồ nhịp tim (7 ngày)',
-      _HistoryTab.month => 'Biểu đồ nhịp tim (4 tuần)',
-      _HistoryTab.year => 'Biểu đồ nhịp tim (12 tháng)',
+      _HistoryTab.week => 'Biểu đồ nhịp tim theo ngày',
+      _HistoryTab.month => 'Biểu đồ nhịp tim theo tuần',
+      _HistoryTab.year => 'Biểu đồ nhịp tim theo tháng',
     };
   }
 
-  String _detailTitleByTab(_HistoryTab tab) {
+  String _periodLabel(_HistoryPeriod period, _HistoryTab tab) {
     return switch (tab) {
-      _HistoryTab.week => 'Chi tiết hàng ngày',
-      _HistoryTab.month => 'Chi tiết hàng tuần',
-      _HistoryTab.year => 'Chi tiết hàng tháng',
+      _HistoryTab.week =>
+        '${_formatDate(period.start)} - ${_formatDate(period.end.subtract(const Duration(days: 1)))}',
+      _HistoryTab.month => 'Tháng ${period.start.month}/${period.start.year}',
+      _HistoryTab.year => 'Năm ${period.start.year}',
     };
   }
 
-  String _relativeDayLabel(DateTime date, DateTime now) {
-    final dateOnly = DateTime(date.year, date.month, date.day);
-    final nowOnly = DateTime(now.year, now.month, now.day);
-    final diff = nowOnly.difference(dateOnly).inDays;
+  String _formatRange(DateTime start, DateTime end) {
+    final sameDay = start.year == end.year &&
+        start.month == end.month &&
+        start.day == end.day;
+    if (sameDay) {
+      return '${_formatTime(start)} - ${_formatTime(end)} ${_formatDate(start)}';
+    }
+    return '${_formatTime(start)} ${_formatDate(start)} - ${_formatTime(end)} ${_formatDate(end)}';
+  }
 
-    if (diff == 0) {
-      return 'Hôm nay';
+  String _formatDuration(Duration duration) {
+    if (duration.inHours > 0) {
+      final minutes = duration.inMinutes.remainder(60);
+      return minutes == 0
+          ? '${duration.inHours} giờ'
+          : '${duration.inHours}g ${minutes}p';
     }
-    if (diff == 1) {
-      return 'Hôm qua';
-    }
-    return _weekdayText(date.weekday);
+    return '${duration.inMinutes} phút';
+  }
+
+  String _formatTime(DateTime date) {
+    final hour = date.hour.toString().padLeft(2, '0');
+    final minute = date.minute.toString().padLeft(2, '0');
+    return '$hour:$minute';
+  }
+
+  String _formatDate(DateTime date) {
+    final day = date.day.toString().padLeft(2, '0');
+    final month = date.month.toString().padLeft(2, '0');
+    return '$day/$month/${date.year}';
   }
 
   String _weekdayLabel(int weekday) {
@@ -545,15 +684,6 @@ class _HistoryRangeChip extends StatelessWidget {
           decoration: BoxDecoration(
             color: active ? Colors.white : Colors.transparent,
             borderRadius: BorderRadius.circular(999),
-            boxShadow: active
-                ? const [
-                    BoxShadow(
-                      color: Color(0x12000000),
-                      blurRadius: 8,
-                      offset: Offset(0, 2),
-                    ),
-                  ]
-                : null,
           ),
           child: Text(
             label,
@@ -561,6 +691,106 @@ class _HistoryRangeChip extends StatelessWidget {
               color: active ? const Color(0xFFC91C39) : const Color(0xFF4F2F34),
               fontWeight: FontWeight.w800,
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HistoryPeriodPicker extends StatelessWidget {
+  const _HistoryPeriodPicker({
+    required this.label,
+    required this.canGoNext,
+    required this.onPrevious,
+    required this.onNext,
+    required this.onPickDate,
+  });
+
+  final String label;
+  final bool canGoNext;
+  final VoidCallback onPrevious;
+  final VoidCallback onNext;
+  final VoidCallback onPickDate;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        _PeriodIconButton(icon: Icons.chevron_left, onTap: onPrevious),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onPickDate,
+              borderRadius: BorderRadius.circular(14),
+              child: Ink(
+                height: 46,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: PulseyColors.card,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(
+                      Icons.calendar_month,
+                      color: Color(0xFFC91C39),
+                      size: 18,
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: PulseyColors.white,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        _PeriodIconButton(
+          icon: Icons.chevron_right,
+          onTap: canGoNext ? onNext : null,
+        ),
+      ],
+    );
+  }
+}
+
+class _PeriodIconButton extends StatelessWidget {
+  const _PeriodIconButton({required this.icon, required this.onTap});
+
+  final IconData icon;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Ink(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            color: PulseyColors.card,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(
+            icon,
+            color: onTap == null ? const Color(0xFFB9A6AA) : PulseyColors.white,
           ),
         ),
       ),
@@ -622,28 +852,10 @@ class _HistoryAverageCard extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(width: 14),
-            SizedBox(
-              width: 86,
-              height: 86,
-              child: Stack(
-                alignment: Alignment.topRight,
-                children: [
-                  Icon(
-                    Icons.favorite,
-                    size: 84,
-                    color: PulseyColors.cardSoft.withValues(alpha: 0.55),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.only(right: 10, top: 8),
-                    child: Icon(
-                      Icons.favorite,
-                      size: 30,
-                      color: Color(0xFFE694A7),
-                    ),
-                  ),
-                ],
-              ),
+            const Icon(
+              Icons.favorite,
+              size: 76,
+              color: Color(0xFFE694A7),
             ),
           ],
         ),
@@ -672,16 +884,7 @@ class _HistoryStatCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: PulseyColors.card,
         borderRadius: BorderRadius.circular(18),
-        border: Border(
-          left: BorderSide(color: accent, width: 3),
-        ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x14000000),
-            blurRadius: 12,
-            offset: Offset(0, 4),
-          ),
-        ],
+        border: Border(left: BorderSide(color: accent, width: 3)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -690,36 +893,43 @@ class _HistoryStatCard extends StatelessWidget {
             children: [
               Icon(icon, size: 14, color: accent),
               const SizedBox(width: 6),
-              Text(
-                label,
-                style: const TextStyle(
-                  color: Color(0xFF4A2A2F),
-                  fontWeight: FontWeight.w800,
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Color(0xFF4A2A2F),
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 8),
-          RichText(
-            text: TextSpan(
-              children: [
-                TextSpan(
-                  text: value,
-                  style: const TextStyle(
-                    color: PulseyColors.white,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 21,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: RichText(
+              text: TextSpan(
+                children: [
+                  TextSpan(
+                    text: value,
+                    style: const TextStyle(
+                      color: PulseyColors.white,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 21,
+                    ),
                   ),
-                ),
-                const TextSpan(
-                  text: ' BPM',
-                  style: TextStyle(
-                    color: Color(0xFF4A2A2F),
-                    fontSize: 18,
-                    fontWeight: FontWeight.w500,
+                  const TextSpan(
+                    text: ' BPM',
+                    style: TextStyle(
+                      color: Color(0xFF4A2A2F),
+                      fontSize: 18,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
@@ -739,29 +949,33 @@ class _HistoryLabeledLineChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final chartLength = labels.isNotEmpty ? labels.length : values.length;
-    if (chartLength == 0) {
-      return const SizedBox.shrink();
+    final spots = <FlSpot>[];
+    for (var i = 0; i < values.length; i++) {
+      if (values[i] > 0) {
+        spots.add(FlSpot(i.toDouble(), values[i]));
+      }
     }
 
-    final chartValues = List<double>.generate(
-      chartLength,
-      (index) => index < values.length ? values[index] : 0,
-    );
-    final validValues = chartValues.where((value) => value > 0).toList();
-    final fallback =
-        validValues.isEmpty ? _fallbackValues(chartLength) : chartValues;
-    final points = fallback
-        .map((value) =>
-            value == 0 && validValues.isNotEmpty ? validValues.first : value)
-        .toList();
-    final minY = points.reduce(math.min) - 8;
-    final maxY = points.reduce(math.max) + 8;
+    if (spots.isEmpty) {
+      return const Center(
+        child: Text(
+          'Chưa có dữ liệu biểu đồ',
+          style: TextStyle(
+            color: PulseyColors.muted,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      );
+    }
+
+    final yValues = spots.map((spot) => spot.y).toList();
+    final minY = math.max(40.0, yValues.reduce(math.min) - 8);
+    final maxY = math.max(120.0, yValues.reduce(math.max) + 8);
 
     return LineChart(
       LineChartData(
         minX: 0,
-        maxX: (points.length - 1).toDouble(),
+        maxX: (labels.length - 1).toDouble(),
         minY: minY,
         maxY: maxY,
         gridData: FlGridData(
@@ -787,10 +1001,9 @@ class _HistoryLabeledLineChart extends StatelessWidget {
               reservedSize: 30,
               getTitlesWidget: (value, meta) {
                 final index = value.round();
-                if ((value - index).abs() > 0.01) {
-                  return const SizedBox.shrink();
-                }
-                if (index < 0 || index >= labels.length) {
+                if ((value - index).abs() > 0.01 ||
+                    index < 0 ||
+                    index >= labels.length) {
                   return const SizedBox.shrink();
                 }
 
@@ -835,11 +1048,7 @@ class _HistoryLabeledLineChart extends StatelessWidget {
         ),
         lineBarsData: [
           LineChartBarData(
-            spots: points
-                .asMap()
-                .entries
-                .map((entry) => FlSpot(entry.key.toDouble(), entry.value))
-                .toList(),
+            spots: spots,
             isCurved: true,
             color: const Color(0xFFE02445),
             barWidth: 3,
@@ -847,7 +1056,7 @@ class _HistoryLabeledLineChart extends StatelessWidget {
             dotData: FlDotData(
               show: true,
               getDotPainter: (spot, percent, bar, index) => FlDotCirclePainter(
-                radius: index == points.length - 1 ? 4 : 3,
+                radius: index == spots.length - 1 ? 4 : 3,
                 color: const Color(0xFFE02445),
                 strokeWidth: 0,
               ),
@@ -863,14 +1072,6 @@ class _HistoryLabeledLineChart extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-
-  List<double> _fallbackValues(int length) {
-    const pattern = [71.0, 73.0, 75.0, 80.0, 88.0, 84.0, 70.0];
-    return List<double>.generate(
-      length,
-      (index) => pattern[index % pattern.length],
     );
   }
 }
@@ -894,13 +1095,6 @@ class _HistoryDetailCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         border:
             item.isWarning ? Border.all(color: const Color(0xFFF6C6CD)) : null,
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x14000000),
-            blurRadius: 12,
-            offset: Offset(0, 4),
-          ),
-        ],
       ),
       child: Row(
         children: [
@@ -970,6 +1164,7 @@ class _HistoryDetailCard extends StatelessWidget {
 
 class _HistoryViewModel {
   const _HistoryViewModel({
+    required this.periodLabel,
     required this.averageBpmLabel,
     required this.maxBpmLabel,
     required this.minBpmLabel,
@@ -980,6 +1175,7 @@ class _HistoryViewModel {
     required this.details,
   });
 
+  final String periodLabel;
   final String averageBpmLabel;
   final String maxBpmLabel;
   final String minBpmLabel;
@@ -988,6 +1184,13 @@ class _HistoryViewModel {
   final List<String> chartLabels;
   final String detailSectionTitle;
   final List<_HistoryDetailItem> details;
+}
+
+class _HistoryPeriod {
+  const _HistoryPeriod(this.start, this.end);
+
+  final DateTime start;
+  final DateTime end;
 }
 
 class _HistoryChartData {
@@ -1009,6 +1212,24 @@ class _HistoryDetailItem {
   final String subtitle;
   final String value;
   final bool isWarning;
+}
+
+enum _AbnormalKind { low, high }
+
+class _HistoryEpisode {
+  const _HistoryEpisode({
+    required this.kind,
+    required this.start,
+    required this.end,
+    required this.peakBpm,
+  });
+
+  final _AbnormalKind kind;
+  final DateTime start;
+  final DateTime end;
+  final int peakBpm;
+
+  Duration get duration => end.difference(start);
 }
 
 class _HistoryAggregate {

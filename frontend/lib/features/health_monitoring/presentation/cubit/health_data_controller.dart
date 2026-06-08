@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/datasources/realtime_service.dart';
 import '../../data/models/realtime_packets.dart';
@@ -21,6 +22,34 @@ class HealthSample {
   final int spo2;
   final double temperature;
   final bool fallDetected;
+
+  Map<String, dynamic> toJson() {
+    return {
+      'time': time.millisecondsSinceEpoch,
+      'bpm': bpm,
+      'spo2': spo2,
+      'temperature': temperature,
+      'fallDetected': fallDetected,
+    };
+  }
+
+  static HealthSample? fromJson(Map<String, dynamic> json) {
+    final timeValue = json['time'];
+    final bpmValue = json['bpm'];
+    final spo2Value = json['spo2'];
+    final temperatureValue = json['temperature'];
+    if (timeValue is! num || bpmValue is! num) {
+      return null;
+    }
+
+    return HealthSample(
+      time: DateTime.fromMillisecondsSinceEpoch(timeValue.toInt()),
+      bpm: bpmValue.toInt(),
+      spo2: spo2Value is num ? spo2Value.toInt() : 97,
+      temperature: temperatureValue is num ? temperatureValue.toDouble() : 36.8,
+      fallDetected: json['fallDetected'] == true,
+    );
+  }
 }
 
 class FallAlertEvent {
@@ -40,11 +69,14 @@ class HealthDataController extends ChangeNotifier {
     // Listen to connection status and last message time to update UI
     _realtimeService.status.addListener(_onRealtimeStatusChanged);
     _realtimeService.lastMessageAt.addListener(_onRealtimeLastMessageChanged);
+    unawaited(_loadLocalHistory());
     unawaited(fetchHistory());
   }
 
   static final Uri _historyUri =
       Uri.parse('https://sever-m5z3.onrender.com/api/history');
+  static const String _localSamplesKey = 'pulsey.health.samples.v1';
+  static const int _maxLocalSamples = 20000;
 
   final RealtimeService _realtimeService;
   bool _realtimeConnected = false;
@@ -104,13 +136,7 @@ class HealthDataController extends ChangeNotifier {
       parsedSamples.sort((a, b) => a.time.compareTo(b.time));
       parsedAlerts.sort((a, b) => b.time.compareTo(a.time));
 
-      _samples
-        ..clear()
-        ..addAll(
-          parsedSamples.length > 600
-              ? parsedSamples.sublist(parsedSamples.length - 600)
-              : parsedSamples,
-        );
+      _mergeSamples(parsedSamples);
 
       _alerts
         ..clear()
@@ -123,10 +149,83 @@ class HealthDataController extends ChangeNotifier {
       fallDetected = latest.fallDetected;
       lastUpdate = latest.time;
 
+      unawaited(_saveLocalHistory());
       notifyListeners();
     } catch (_) {
       return;
     }
+  }
+
+  Future<void> _loadLocalHistory() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_localSamplesKey);
+      if (raw == null || raw.isEmpty) {
+        return;
+      }
+
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) {
+        return;
+      }
+
+      final cachedSamples = decoded
+          .whereType<Map>()
+          .map((item) => HealthSample.fromJson(item.cast<String, dynamic>()))
+          .whereType<HealthSample>()
+          .toList()
+        ..sort((a, b) => a.time.compareTo(b.time));
+      if (cachedSamples.isEmpty) {
+        return;
+      }
+
+      _mergeSamples(cachedSamples);
+
+      final latest = _samples.last;
+      bpm = latest.bpm;
+      spo2 = latest.spo2;
+      temperature = latest.temperature;
+      fallDetected = latest.fallDetected;
+      lastUpdate = latest.time;
+      notifyListeners();
+    } catch (_) {
+      return;
+    }
+  }
+
+  Future<void> _saveLocalHistory() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final limitedSamples = _lastSamples(_samples, _maxLocalSamples);
+      await prefs.setString(
+        _localSamplesKey,
+        jsonEncode(limitedSamples.map((sample) => sample.toJson()).toList()),
+      );
+    } catch (_) {
+      return;
+    }
+  }
+
+  void _mergeSamples(List<HealthSample> incomingSamples) {
+    final byTime = <int, HealthSample>{
+      for (final sample in _samples) sample.time.millisecondsSinceEpoch: sample,
+    };
+    for (final sample in incomingSamples) {
+      byTime[sample.time.millisecondsSinceEpoch] = sample;
+    }
+
+    final merged = byTime.values.toList()
+      ..sort((a, b) => a.time.compareTo(b.time));
+    _samples
+      ..clear()
+      ..addAll(_lastSamples(merged, _maxLocalSamples));
+  }
+
+  List<HealthSample> _lastSamples(List<HealthSample> samples, int limit) {
+    if (samples.length <= limit) {
+      return List<HealthSample>.of(samples);
+    }
+    return samples.sublist(samples.length - limit);
   }
 
   List<Map<String, dynamic>> _extractHistoryItems(dynamic decoded) {
@@ -461,10 +560,11 @@ class HealthDataController extends ChangeNotifier {
         fallDetected: fallDetected,
       ),
     );
-    if (_samples.length > 600) {
-      _samples.removeAt(0);
+    if (_samples.length > _maxLocalSamples) {
+      _samples.removeRange(0, _samples.length - _maxLocalSamples);
     }
 
+    unawaited(_saveLocalHistory());
     notifyListeners();
   }
 

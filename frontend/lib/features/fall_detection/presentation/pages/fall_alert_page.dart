@@ -350,60 +350,6 @@ class _FallAlertPageState extends State<FallAlertPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'KIỂM TRA & CHẨN ĐOÁN',
-                      style: TextStyle(
-                        color: const Color(0xFF4A2E31),
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.8,
-                        fontSize: compact ? 12 : 13,
-                      ),
-                    ),
-                    SizedBox(height: 12 * scale),
-                    SizedBox(
-                      width: double.infinity,
-                      height: compact ? 50 : 54,
-                      child: ElevatedButton.icon(
-                        onPressed: _triggerSimulatedAlert,
-                        icon: Icon(Icons.warning_rounded,
-                            size: compact ? 22 : 24),
-                        label: Text(
-                          'Mô phỏng sự cố ngã',
-                          style: TextStyle(
-                            fontSize: compact ? 16.5 : 18,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFE71E48),
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          elevation: 0,
-                        ),
-                      ),
-                    ),
-                    SizedBox(height: 12 * scale),
-                    Text(
-                      'Sử dụng nút này để kiểm tra quy trình cảnh báo khẩn cấp tới người thân.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: const Color(0xFF4B3438),
-                        fontWeight: FontWeight.w500,
-                        fontSize: compact ? 11.5 : 12.5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              SizedBox(height: 12 * scale),
-              PulseyCard(
-                padding: EdgeInsets.fromLTRB(
-                    11 * scale, 11 * scale, 11 * scale, 11 * scale),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
                       'Sự cố gần đây',
                       style: TextStyle(
                         color: const Color(0xFF151921),
