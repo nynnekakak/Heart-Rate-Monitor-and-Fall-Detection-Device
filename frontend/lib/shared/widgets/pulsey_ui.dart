@@ -402,7 +402,7 @@ class _HeartPulseState extends State<HeartPulse>
             children: [
               ScaleTransition(
                 scale: _controller,
-                child: Hero(
+                child: const Hero(
                   tag: 'pulsey-heart-hero',
                   child: PulseyHeartGraphic(size: 190),
                 ),
@@ -412,12 +412,12 @@ class _HeartPulseState extends State<HeartPulse>
                 children: [
                   Text(
                     '${widget.bpm}',
-                    style: TextStyle(
+                    style: const TextStyle(
                       color: Colors.white,
                       fontSize: 190 * 0.30,
                       fontWeight: FontWeight.w800,
                       height: 1,
-                      shadows: const [
+                      shadows: [
                         Shadow(
                           color: Color(0x22000000),
                           blurRadius: 6,
@@ -427,7 +427,7 @@ class _HeartPulseState extends State<HeartPulse>
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Text(
+                  const Text(
                     'bpm',
                     style: TextStyle(
                       color: Colors.white,

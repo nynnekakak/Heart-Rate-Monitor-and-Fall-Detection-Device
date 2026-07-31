@@ -289,7 +289,7 @@ class _InputInfoCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: Color(0xFFC50F3A), size: 17),
+          Icon(icon, color: const Color(0xFFC50F3A), size: 17),
           const SizedBox(height: 5),
           Text(
             title,
@@ -430,7 +430,7 @@ class _LegendRow extends StatelessWidget {
           child: Text(
             name,
             style: TextStyle(
-              color: Color(0xFF10141C),
+              color: const Color(0xFF10141C),
               fontSize: 15,
               fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
             ),
@@ -439,7 +439,7 @@ class _LegendRow extends StatelessWidget {
         Text(
           range,
           style: TextStyle(
-            color: Color(0xFF4A2A2F),
+            color: const Color(0xFF4A2A2F),
             fontSize: 15,
             fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
           ),

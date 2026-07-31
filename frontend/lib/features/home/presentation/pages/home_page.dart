@@ -68,7 +68,7 @@ class HomePage extends StatelessWidget {
                   onPressed: () {},
                   icon: Icon(
                     Icons.notifications,
-                    color: Color(0xFFC50F3A),
+                    color: const Color(0xFFC50F3A),
                     size: 20 * scale,
                   ),
                 ),
@@ -476,7 +476,7 @@ class _BpmStyledChart extends StatelessWidget {
     final validData = data.whereType<double>().toList();
     final dataMax =
         validData.isEmpty ? 80.0 : validData.reduce((a, b) => a > b ? a : b);
-    final minY = 40.0;
+    const minY = 40.0;
     final maxY =
         dataMax > 120.0 ? ((dataMax / 10).ceil() * 10.0 + 10.0) : 125.0;
     const dayLabels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
@@ -494,8 +494,8 @@ class _BpmStyledChart extends StatelessWidget {
               drawVerticalLine: false,
               horizontalInterval: 30,
               getDrawingHorizontalLine: (value) {
-                return FlLine(
-                  color: const Color(0xFFEED4DA),
+                return const FlLine(
+                  color: Color(0xFFEED4DA),
                   strokeWidth: 1,
                   dashArray: [4, 3],
                 );
@@ -752,8 +752,8 @@ class _Spo2SheetWidget extends StatelessWidget {
                     onTap: () => Navigator.pop(context),
                     child: Container(
                       padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF2F2F5),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFF2F2F5),
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(Icons.close,
@@ -825,12 +825,12 @@ class _Spo2SheetWidget extends StatelessWidget {
                                 color: const Color(0xFFE2F4EB),
                                 borderRadius: BorderRadius.circular(12),
                               ),
-                              child: Column(
+                              child: const Column(
                                 children: [
-                                  const Icon(Icons.check_circle_outline,
+                                  Icon(Icons.check_circle_outline,
                                       color: Color(0xFF047A3E)),
-                                  const SizedBox(height: 4),
-                                  const Text(
+                                  SizedBox(height: 4),
+                                  Text(
                                     'Ổn định',
                                     style: TextStyle(
                                       fontSize: 13,
@@ -921,9 +921,9 @@ class _Spo2SheetWidget extends StatelessWidget {
                             elevation: 0,
                           ),
                           onPressed: () {},
-                          child: Row(
+                          child: const Row(
                             mainAxisAlignment: MainAxisAlignment.center,
-                            children: const [
+                            children: [
                               Icon(Icons.share, color: Colors.white, size: 20),
                               SizedBox(width: 8),
                               Text(
@@ -1016,7 +1016,7 @@ class _RawSpo2BarChart extends StatelessWidget {
           BarChartData(
             minY: minY,
             maxY: maxY,
-            gridData: FlGridData(show: false),
+            gridData: const FlGridData(show: false),
             borderData: FlBorderData(show: false),
             titlesData: FlTitlesData(
               topTitles:
@@ -1370,7 +1370,7 @@ class _RawTempDotChart extends StatelessWidget {
               drawVerticalLine: false,
               horizontalInterval: gridInterval,
               getDrawingHorizontalLine: (value) {
-                return FlLine(color: const Color(0xFFE2E1E5), strokeWidth: 1);
+                return const FlLine(color: Color(0xFFE2E1E5), strokeWidth: 1);
               },
             ),
             rangeAnnotations: RangeAnnotations(
