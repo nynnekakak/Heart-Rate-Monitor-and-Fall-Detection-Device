@@ -1,6 +1,3 @@
-# Local firmware credentials
-health/secrets.h
-iot/secrets.h
 
 # Local editor settings
 .vscode/
